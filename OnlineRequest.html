@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>เบิกวัสดุออนไลน์</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap');
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Noto Sans Thai', sans-serif; background: #f1f5f9; color: #1e293b; padding: 16px; }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,.06); margin-bottom: 14px; }
+    h1 { font-size: 19px; margin: 0 0 4px; color: #059669; }
+    .muted { font-size: 13px; color: #64748b; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+    select, input, textarea { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 14px; }
+    .mat-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+    .btn { width: 100%; padding: 11px; border: none; border-radius: 10px; background: #10b981; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 14px; }
+    .btn:hover { background: #059669; }
+    .msg { padding: 12px; border-radius: 10px; margin-top: 12px; font-weight: 600; display: none; }
+    .msg.ok { background: #ecfdf5; color: #059669; display: block; }
+    .msg.err { background: #fef2f2; color: #dc2626; display: block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" style="display:flex;align-items:center;gap:14px;">
+      <img id="school-logo-img" style="display:none;width:52px;height:52px;object-fit:contain;border-radius:10px;border:1px solid #e2e8f0;padding:3px;background:#fff;" alt="โลโก้โรงเรียน">
+      <div>
+        <h1>📦 เบิกวัสดุออนไลน์</h1>
+        <div class="muted" id="org-info">กำลังโหลดข้อมูล...</div>
+      </div>
+    </div>
+
+    <div class="card" id="form-card" style="display:none;">
+      <label>ผู้ขอเบิก</label>
+      <select id="staff-select"></select>
+
+      <label>รหัส PIN บุคลากร (ถ้าตั้งไว้)</label>
+      <input type="password" id="pin-input" placeholder="กรอกรหัส PIN 4 หลัก">
+
+      <label>วัตถุประสงค์การใช้งาน</label>
+      <input type="text" id="purpose-input" placeholder="เช่น ใช้ในการจัดการเรียนการสอน / งานธุรการ">
+
+      <label style="margin-top:14px;">เลือกรายการวัสดุที่ต้องการเบิก</label>
+      <input type="text" id="search-mat" placeholder="🔍 ค้นหาชื่อวัสดุ..." oninput="renderMats()">
+      <div id="mat-list" style="margin-top:8px;max-height:320px;overflow-y:auto;"></div>
+
+      <button class="btn" onclick="submitReq()">ส่งใบเบิกวัสดุ</button>
+      <div class="msg" id="status-msg"></div>
+    </div>
+    <footer style="text-align:center;font-size:12px;color:#64748b;padding:8px 0 4px;">พัฒนาโดยเพจวิชาเกิน Solution</footer>
+  </div>
+
+  <script>
+    let DATA = { materials: [], staff: [], fiscalYear: '2570' };
+    const CART = {};
+
+    function init() {
+      google.script.run.withSuccessHandler(function(res) {
+        DATA = res;
+        if (res.schoolLogoDataUrl) {
+          const img = document.getElementById('school-logo-img');
+          img.src = res.schoolLogoDataUrl;
+          img.style.display = 'block';
+        }
+        document.getElementById('org-info').textContent = res.agencyName + ' · ปีงบประมาณ ' + res.fiscalYear;
+        if (!res.enabled) {
+          document.getElementById('org-info').textContent += ' (ขณะนี้ปิดรับคำขอเบิกออนไลน์)';
+          return;
+        }
+        const sel = document.getElementById('staff-select');
+        sel.innerHTML = res.staff.map(s => `<option value="${s.id}">${s.fullName} (${s.department || '-'})</option>`).join('');
+        document.getElementById('form-card').style.display = 'block';
+        renderMats();
+      }).getOnlineRequestData();
+    }
+
+    function renderMats() {
+      const q = (document.getElementById('search-mat').value || '').trim().toLowerCase();
+      const filtered = DATA.materials.filter(m => !q || String(m.name).toLowerCase().includes(q));
+      document.getElementById('mat-list').innerHTML = filtered.map(m => `
+        <div class="mat-row">
+          <div>
+            <div style="font-weight:600;">${m.name}</div>
+            <div class="muted">คงเหลือ ${m.balanceQty} ${m.unit}</div>
+          </div>
+          <input type="number" min="0" max="${m.balanceQty}" value="${CART[m.id] || 0}"
+            style="width:82px;text-align:center;"
+            onchange="CART['${m.id}']=Math.max(0,Math.min(${m.balanceQty},Number(this.value||0)))">
+        </div>
+      `).join('') || '<div class="muted" style="padding:12px 0;">ไม่พบวัสดุคงเหลือ</div>';
+    }
+
+    function submitReq() {
+      const items = [];
+      let total = 0;
+      DATA.materials.forEach(m => {
+        const qty = Number(CART[m.id] || 0);
+        if (qty > 0) {
+          items.push({ matId: m.id, name: m.name, qty: qty, unit: m.unit, unitPrice: Number(m.unitPrice || 0) });
+          total += qty * Number(m.unitPrice || 0);
+        }
+      });
+      const msg = document.getElementById('status-msg');
+      if (!items.length) {
+        msg.className = 'msg err';
+        msg.textContent = 'กรุณาระบุจำนวนวัสดุอย่างน้อย 1 รายการ';
+        return;
+      }
+      msg.className = 'msg ok';
+      msg.textContent = 'กำลังส่งคำขอเบิกวัสดุ...';
+      google.script.run.withSuccessHandler(function() {
+        msg.className = 'msg ok';
+        msg.textContent = 'ส่งคำขอเบิกวัสดุเรียบร้อยแล้ว! รอเจ้าหน้าที่พัสดุอนุมัติ';
+        Object.keys(CART).forEach(k => delete CART[k]);
+        renderMats();
+      }).withFailureHandler(function(err) {
+        msg.className = 'msg err';
+        msg.textContent = err.message || 'เกิดข้อผิดพลาด';
+      }).submitOnlineRequisition({
+        staffId: document.getElementById('staff-select').value,
+        pin: document.getElementById('pin-input').value,
+        purpose: document.getElementById('purpose-input').value,
+        fiscalYear: DATA.fiscalYear,
+        items: items,
+        totalAmount: total
+      });
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>

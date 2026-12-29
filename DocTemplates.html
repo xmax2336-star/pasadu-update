@@ -1,0 +1,2432 @@
+<script>
+/**
+ * DocTemplates.html — Official Thai Saraban Document Engine (พัฒนาโดยเพจวิชาเกิน Solution)
+ * มาตรฐานงานสารบรรณ: ขอบกระดาษ บน 1.5 ซม. ขวา 2 ซม. ล่าง 2 ซม. ซ้าย 3 ซม., ฟอนต์ TH SarabunIT๙ / TH SarabunPSK 16pt
+ * ครุฑบันทึกข้อความ 1.37x1.5 ซม., ครุฑคำสั่ง/ประกาศ 2.74x3 ซม., ย่อหน้า 1.27 ซม.
+ */
+
+const THAI_MONTHS = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const THAI_DIGITS = ['๐','๑','๒','๓','๔','๕','๖','๗','๘','๙'];
+
+function useThaiDigits() {
+  const s = (window.APP_DATA && window.APP_DATA.settings) || {};
+  return String(s.fontMode || 'THSarabunIT9') === 'THSarabunIT9';
+}
+
+function toDocDigits(str) {
+  const text = String(str === undefined || str === null ? '' : str);
+  if (!useThaiDigits()) return text;
+  return text.replace(/[0-9]/g, d => THAI_DIGITS[Number(d)]);
+}
+
+function fmtMoney(n) {
+  const num = Number(n || 0);
+  const s = num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return toDocDigits(s);
+}
+
+function thaiDate(iso) {
+  if (!iso) return '........................................';
+  const parts = String(iso).split('-');
+  if (parts.length !== 3) return toDocDigits(iso);
+  const y = Number(parts[0]) < 2400 ? Number(parts[0]) + 543 : Number(parts[0]);
+  const m = Number(parts[1]) - 1;
+  const d = Number(parts[2]);
+  return toDocDigits(`${d} ${THAI_MONTHS[m] || ''} ${y}`);
+}
+
+function thaiShortDate(iso) {
+  if (!iso) return '......./......./..........';
+  const parts = String(iso).split('-');
+  if (parts.length !== 3) return toDocDigits(iso);
+  const y = Number(parts[0]) < 2400 ? Number(parts[0]) + 543 : Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  return toDocDigits(`${d}/${m}/${y}`);
+}
+
+function thaiFormalDate(iso) {
+  if (!iso) return 'วันที่ .......... เดือน ............................ พ.ศ. ............';
+  const parts = String(iso).split('-');
+  if (parts.length !== 3) return toDocDigits(iso);
+  const y = Number(parts[0]) < 2400 ? Number(parts[0]) + 543 : Number(parts[0]);
+  const m = Number(parts[1]) - 1;
+  const d = Number(parts[2]);
+  return toDocDigits(`วันที่ ${d} เดือน ${THAI_MONTHS[m] || ''} พ.ศ. ${y}`);
+}
+
+function thaiBahtText(amount) {
+  const num = Number(amount || 0);
+  if (isNaN(num) || num === 0) return 'ศูนย์บาทถ้วน';
+  const txtNum = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+  const txtPos = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', 'ล้าน'];
+  function readInt(str) {
+    let out = '';
+    const len = str.length;
+    for (let i = 0; i < len; i++) {
+      const n = Number(str[i]);
+      const pos = (len - i - 1) % 6;
+      if (n !== 0) {
+        if (pos === 0 && n === 1 && len > 1 && str[len - 2] !== '0') out += 'เอ็ด';
+        else if (pos === 1 && n === 2) out += 'ยี่';
+        else if (pos === 1 && n === 1) out += '';
+        else out += txtNum[n];
+        out += txtPos[pos];
+      }
+      if (pos === 0 && len - i - 1 > 0) out += 'ล้าน';
+    }
+    return out;
+  }
+  const fixed = num.toFixed(2).split('.');
+  const baht = readInt(fixed[0]);
+  const satang = fixed[1] === '00' ? 'ถ้วน' : readInt(fixed[1]) + 'สตางค์';
+  return (baht ? baht + 'บาท' : '') + satang;
+}
+
+const THAI_HOLIDAYS = new Set([
+  '2025-10-13','2025-10-23','2025-12-05','2025-12-10','2025-12-31',
+  '2026-01-01','2026-01-02','2026-03-03','2026-04-06','2026-04-13','2026-04-14','2026-04-15',
+  '2026-05-01','2026-05-04','2026-05-31','2026-06-01','2026-06-03','2026-07-28','2026-07-29','2026-07-30',
+  '2026-08-12','2026-10-13','2026-10-23','2026-12-05','2026-12-07','2026-12-10','2026-12-31',
+  '2027-01-01','2027-02-21','2027-02-22','2027-04-06','2027-04-13','2027-04-14','2027-04-15',
+  '2027-05-04','2027-05-20','2027-06-03','2027-07-19','2027-07-20','2027-07-28','2027-08-12',
+  '2027-10-13','2027-10-23','2027-10-25','2027-12-05','2027-12-06','2027-12-10','2027-12-31'
+]);
+
+function isThaiNonWorkDay_(d) {
+  const dow = d.getDay();
+  if (dow === 0 || dow === 6) return true;
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return THAI_HOLIDAYS.has(iso);
+}
+
+function formatIsoLocal_(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function addWorkDays(isoDate, days) {
+  if (!isoDate) return '';
+  const d = new Date(isoDate + 'T00:00:00');
+  if (isNaN(d.getTime())) return '';
+  let added = 0;
+  const step = days >= 0 ? 1 : -1;
+  const target = Math.abs(Number(days || 0));
+  while (added < target) {
+    d.setDate(d.getDate() + step);
+    if (!isThaiNonWorkDay_(d)) added++;
+  }
+  return formatIsoLocal_(d);
+}
+
+function addCalendarDays(isoDate, days, shiftIfHoliday) {
+  if (!isoDate) return '';
+  const d = new Date(isoDate + 'T00:00:00');
+  if (isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + Number(days || 0));
+  if (shiftIfHoliday) {
+    while (isThaiNonWorkDay_(d)) d.setDate(d.getDate() + 1);
+  }
+  return formatIsoLocal_(d);
+}
+
+/* ===== Document Catalogs ===== */
+const PROC_DOCS = [
+  // Phase 1: ช่วงเตรียมการ (8 ฉบับ)
+  { key: 'p1_proj', phase: 1, short: true, egpMain: true, egpOrder: 1, icon: '📝', title: 'บันทึกขออนุมัติดำเนินงานโครงการ' },
+  { key: 'p1_survey_req', phase: 1, short: false, title: '2. ขออนุมัติรายละเอียดการสำรวจความต้องการ' },
+  { key: 'p1_survey', phase: 1, short: false, title: '3. สำรวจความต้องการใช้พัสดุ' },
+  { key: 'p1_tor_req', phase: 1, short: false, title: '4. แต่งตั้งผู้จัดทำร่างขอบเขตงาน' },
+  { key: 'p1_tor_order', phase: 1, short: false, title: '5. คำสั่งแต่งตั้งผู้จัดทำร่างขอบเขตงาน' },
+  { key: 'p1_tor_approve', phase: 1, short: false, title: '6. ขอความเห็นชอบร่างขอบเขตงาน' },
+  { key: 'p1_tor', phase: 1, short: false, icon: '📋', iconCls: 'red', title: 'คุณลักษณะเฉพาะ / ร่างขอบเขตของงาน (TOR) + แนบท้าย' },
+  { key: 'p1_tor_use', phase: 1, short: false, title: '8. ขอใช้ร่างขอบเขตงาน' },
+  // Phase 2: ช่วงดำเนินการซื้อ/จ้าง (10 ฉบับ)
+  { key: 'p2_req', phase: 2, short: true, egpMain: true, egpOrder: 2, icon: '📄', title: 'บันทึกรายงานขอซื้อ/ขอจ้าง + แนบท้าย' },
+  { key: 'p2_order', phase: 2, short: false, title: '10. คำสั่งแต่งตั้งคณะกรรมการตรวจรับพัสดุ' },
+  { key: 'p2_quote', phase: 2, short: true, egpMain: true, egpOrder: 3, icon: '💲', title: 'ใบเสนอราคา + แนบท้าย' },
+  { key: 'p2_result', phase: 2, short: true, egpMain: true, egpOrder: 4, icon: '✅', title: 'บันทึกผลฯ และขออนุมัติสั่งซื้อ/สั่งจ้าง' },
+  { key: 'p2_announce', phase: 2, short: true, egpMain: true, egpOrder: 5, icon: '📢', title: 'ประกาศผู้ชนะการเสนอราคา' },
+  { key: 'p2_po', phase: 2, short: true, egpMain: true, egpOrder: 6, icon: '🛒', title: 'ใบสั่งซื้อ/ใบสั่งจ้าง + แนบท้าย' },
+  { key: 'p2_delivery', phase: 2, short: true, egpMain: true, egpOrder: 7, icon: '🚚', iconCls: 'gray', title: 'ใบส่งสินค้า/ใบกำกับภาษี (ต้นฉบับ)' },
+  { key: 'p2_inspect', phase: 2, short: true, egpMain: true, egpOrder: 8, icon: '☑️', title: 'ใบตรวจรับพัสดุ' },
+  { key: 'p2_pay', phase: 2, short: true, egpMain: true, egpOrder: 9, icon: '💵', title: 'บันทึกขออนุมัติจ่ายเงิน' },
+  { key: 'p2_cover', phase: 2, short: false, title: '18. งบหน้าหลักฐานการจ่ายเงิน' },
+  // Optional Add-ons (10 ฉบับเสริม รวมถึงใบเบิกพัสดุ และ 4235 + 50 ทวิ 2 หน้า)
+  { key: 'opt_requisition', phase: 3, short: true, egpMain: true, egpOrder: 10, icon: '🧺', title: 'ใบเบิกพัสดุ' },
+  { key: 'opt_receipt', phase: 3, short: false, icon: '🧾', iconCls: 'gray', title: 'ใบสำคัญรับเงิน' },
+  { key: 'opt_wht4235', phase: 3, short: false, egpMain: true, egpOrder: 11, icon: '📑', iconCls: 'amber', title: 'หนังสือรับรองการหักภาษี ณ ที่จ่าย (แบบ 4235 + 50 ทวิ · 2 หน้า)' },
+  { key: 'opt_coi', phase: 3, short: false, title: 'คำรับรองการเปิดเผยความขัดแย้งทางผลประโยชน์' },
+  { key: 'opt_negotiate', phase: 3, short: false, title: 'บันทึกหลักฐานการต่อรองราคา' },
+  { key: 'opt_summary', phase: 3, short: false, title: 'สรุปขั้นตอนการดำเนินการจัดซื้อจัดจ้าง' },
+  { key: 'opt_send_pay', phase: 3, short: false, title: 'บันทึกส่งเอกสารเบิกเงิน' },
+  { key: 'opt_handover', phase: 3, short: false, title: 'ใบส่งมอบพัสดุ' },
+  { key: 'opt_ack_pay', phase: 3, short: false, title: 'ทราบผลการตรวจรับและอนุมัติเบิกจ่าย' },
+  { key: 'opt_req_send', phase: 3, short: false, title: 'บันทึกขอส่งเอกสารเพื่อเบิกจ่าย' }
+];
+
+const W804_DOCS = [
+  { key: 'w804_order', icon: '📜', title: '1. คำสั่งแต่งตั้งผู้จัดทำร่างขอบเขตของงาน (ว.804)' },
+  { key: 'w804_tor', icon: '📋', title: '2. ร่างขอบเขตของงาน (TOR) (ว.804)' },
+  { key: 'w804_req', icon: '📄', title: '3. รายงานขอซื้อ (ว.804)' },
+  { key: 'w804_summary', icon: '✅', title: '4. รายงานสรุปผลการจัดซื้อ (ว.804)' },
+  { key: 'w804_cert', icon: '☑️', title: '5. ใบรับรองการรับมอบพัสดุ (ว.804)' },
+  { key: 'w804_loan', icon: '📝', title: '6. บันทึกขออนุมัติยืมเงิน / สัญญายืมเงิน' },
+  { key: 'w804_receipt', icon: '💵', title: '7. ใบสำคัญรับเงิน / หลักฐานการจ่ายเงิน' },
+  { key: 'w804_delivery', icon: '🚚', title: '8. ใบส่งสินค้า/ใบกำกับภาษี (แบบ PDF)' },
+  { key: 'w804_wht', icon: '📑', title: '9. หนังสือรับรองหักภาษี ณ ที่จ่าย (4235 + 50 ทวิ)' }
+];
+
+const W119_DOCS = [
+  { key: 'w119_req', icon: '📄', title: '1. บันทึกขอความเห็นชอบค่าใช้จ่ายบริหารงาน (ว.119)' },
+  { key: 'w119_pay', icon: '💵', title: '2. บันทึกขออนุมัติเบิกจ่ายเงิน (ว.119)' },
+  { key: 'w119_receipt', icon: '🧾', title: '3. ใบสำคัญรับเงิน (ว.119)' },
+  { key: 'w119_delivery', icon: '🚚', title: '4. ใบส่งสินค้า/ใบกำกับภาษี (แบบ PDF)' },
+  { key: 'w119_wht', icon: '📑', title: '5. หนังสือรับรองหักภาษี ณ ที่จ่าย (4235 + 50 ทวิ)' }
+];
+
+const PERSONHIRE_DOCS = [
+  { key: 'ph_req', group: 'start', icon: '📄', title: '1. รายงานขอจ้างเหมาบริการบุคคล (ว.727)' },
+  { key: 'ph_tor', group: 'start', icon: '📋', title: '2. ขอบเขตของงาน (TOR) จ้างเหมาบริการ' },
+  { key: 'ph_order', group: 'start', icon: '📜', title: '3. คำสั่งแต่งตั้งผู้ตรวจรับพัสดุ (งานจ้างเหมา)' },
+  { key: 'ph_contract', group: 'start', icon: '✍️', title: '4. สัญญาจ้างเหมาบริการบุคคล (ว.727)' },
+  { key: 'ph_deliver', group: 'inst', icon: '📤', title: '5. ใบส่งมอบงานจ้างเหมาบริการ (รายงวด)' },
+  { key: 'ph_inspect', group: 'inst', icon: '☑️', title: '6. ใบตรวจรับงานจ้างเหมาบริการ (ข้อ 175)' },
+  { key: 'ph_pay', group: 'inst', icon: '💵', title: '7. บันทึกขออนุมัติเบิกจ่ายค่าจ้าง (รายงวด)' },
+  { key: 'ph_receipt', group: 'inst', icon: '🧾', title: '8. ใบสำคัญรับเงินค่าจ้างเหมาบริการ' },
+  { key: 'ph_wht', group: 'inst', icon: '📑', title: '9. หนังสือรับรองหักภาษี ณ ที่จ่าย (4235 + 50 ทวิ)' }
+];
+
+const BOOKS_DOCS = [
+  { key: 'bk_1', icon: '📝', title: '1. บันทึกขอแต่งตั้งคณะกรรมการคัดเลือกหนังสือเรียน' },
+  { key: 'bk_2', icon: '📜', title: '2. คำสั่งแต่งตั้งคณะกรรมการคัดเลือกหนังสือเรียน' },
+  { key: 'bk_3', icon: '✉️', title: '3. หนังสือเชิญประชุมภาคี 4 ฝ่าย' },
+  { key: 'bk_4', icon: '🕒', title: '4. บัญชีลงเวลาประชุมภาคี 4 ฝ่าย' },
+  { key: 'bk_5', icon: '📋', title: '5. รายงานการประชุมภาคี 4 ฝ่าย' },
+  { key: 'bk_6', icon: '📚', title: '6. บัญชีรายการหนังสือเรียนที่ได้รับความเห็นชอบ' },
+  { key: 'bk_7', icon: '📢', title: '7. ประกาศรายชื่อหนังสือเรียนประจำปีการศึกษา' },
+  { key: 'bk_8', icon: '📄', title: '8. บันทึกขออนุมัติจัดซื้อหนังสือเรียน (เรียนฟรี 15 ปี)' },
+  { key: 'bk_9', icon: '📊', title: '9. สรุปงบประมาณและจำนวนนักเรียนผู้รับหนังสือเรียน' },
+  { key: 'bk_wht', icon: '📑', title: '10. หนังสือรับรองหักภาษี ณ ที่จ่าย (4235 + 50 ทวิ)' }
+];
+
+const INSPECTION_DOCS_23 = [
+  '1. บันทึกขออนุมัติแต่งตั้งคณะกรรมการตรวจสอบพัสดุประจำปี',
+  '2. คำสั่งแต่งตั้งคณะกรรมการตรวจสอบพัสดุประจำปี (ข้อ 213)',
+  '3. บันทึกแจ้งคณะกรรมการตรวจสอบพัสดุ',
+  '4. บัญชีตรวจสอบวัสดุคงเหลือประจำปี',
+  '5. บัญชีตรวจสอบครุภัณฑ์ประจำปี',
+  '6. บัญชีตรวจสอบอาคารและสิ่งก่อสร้างประจำปี',
+  '7. บัญชีรายการพัสดุชำรุด เสื่อมสภาพ หรือไม่จำเป็นต้องใช้',
+  '8. บัญชีรายการพัสดุสูญหาย / หาตัวผู้รับผิดชอบ',
+  '9. รายงานผลการตรวจสอบพัสดุประจำปีเสนอหัวหน้าหน่วยงาน',
+  '10. หนังสือนำส่งรายงานผลการตรวจสอบพัสดุต่อต้นสังกัด (สพป./สพม.)',
+  '11. หนังสือนำส่งรายงานผลการตรวจสอบพัสดุต่อสำนักงานการตรวจเงินแผ่นดิน (สตง.)',
+  '12. บันทึกขอแต่งตั้งคณะกรรมการสอบหาข้อเท็จจริง (กรณีชำรุด/สูญหาย)',
+  '13. คำสั่งแต่งตั้งคณะกรรมการสอบหาข้อเท็จจริง',
+  '14. รายงานผลการสอบหาข้อเท็จจริง',
+  '15. บันทึกขออนุมัติจำหน่ายพัสดุ (ข้อ 215)',
+  '16. บัญชีรายละเอียดพัสดุขอจำหน่าย',
+  '17. คำสั่งแต่งตั้งคณะกรรมการประเมินราคากลางและขายทอดตลาด',
+  '18. ประกาศขายทอดตลาดพัสดุชำรุด',
+  '19. รายงานผลการขายทอดตลาด / การจำหน่ายโดยวิธีอื่น',
+  '20. หลักฐานการส่งเงินรายได้แผ่นดิน / นำส่งคลัง',
+  '21. บันทึกตัดยอดออกจากทะเบียนทรัพย์สิน',
+  '22. หนังสือแจ้งการจำหน่ายพัสดุต่อต้นสังกัด',
+  '23. สรุปภาพรวมผลการตรวจสอบและจำหน่ายพัสดุประจำปี'
+];
+
+/* ===== Core Official Saraban Building Blocks (ระเบียบสำนักนายกรัฐมนตรีว่าด้วยงานสารบรรณ) ===== */
+const DEFAULT_GARUDA_PNG = 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Garuda_Emblem_of_Thailand_%28Monochrome%29.svg/300px-Garuda_Emblem_of_Thailand_%28Monochrome%29.svg.png';
+const DEFAULT_GARUDA_SVG = 'https://upload.wikimedia.org/wikipedia/commons/3/37/Garuda_Emblem_of_Thailand_%28Monochrome%29.svg';
+
+function cleanProcTitle(title, buyType) {
+  const raw = String(title || '').trim();
+  if (!raw) return '';
+  const bt = String(buyType || 'ซื้อ');
+  const re = new RegExp('^(?:จัด' + bt + '|' + bt + '|จัดซื้อจัดจ้าง|จัดซื้อ|จัดจ้าง)\\s*');
+  return raw.replace(re, '').trim() || raw;
+}
+
+function getOrgMeta() {
+  const s = (window.APP_DATA && window.APP_DATA.settings) || {};
+  const agency = s.agencyName || 'โรงเรียนบ้านท่าแย้';
+  const parent = s.parentAgency || 'สำนักงานเขตพื้นที่การศึกษาประถมศึกษากาญจนบุรี เขต 1';
+  const showParent = String(s.showParentAgency) === 'TRUE';
+  const garudaSrc = s.garudaDataUrl || DEFAULT_GARUDA_PNG;
+  const mkGaruda = cls => `<img src="${garudaSrc}" onerror="this.onerror=null;this.src='${DEFAULT_GARUDA_SVG}'" class="garuda ${cls || ''}" alt="ตราครุฑ">`;
+
+  const directorTitleMode = s.directorTitleMode || 'director';
+  const directorPos = directorTitleMode === 'acting'
+    ? ('รักษาการในตำแหน่งผู้อำนวยการ' + agency)
+    : directorTitleMode === 'custom'
+      ? (s.directorPos || ('ผู้อำนวยการ' + agency))
+      : ('ผู้อำนวยการ' + agency);
+
+  const directorName = s.directorName || '........................................';
+  const deputyName = s.deputyName || '';
+  const deputyPos = s.deputyPos || 'รองผู้อำนวยการโรงเรียน';
+  const headName = s.headOfficerName || '........................................';
+  const headPos = s.headOfficerPos || 'หัวหน้าเจ้าหน้าที่';
+  const financeName = s.financeName || '........................................';
+  const financePos = s.financePos || 'เจ้าหน้าที่การเงิน';
+  const financeHeadName = s.financeHeadName || '';
+
+  const poSignerMode = s.poSignerMode || 'director';
+  const poSignerName = poSignerMode === 'head' ? headName : directorName;
+  const poSignerPos = poSignerMode === 'head' ? headPos : directorPos;
+
+  const reqApproverMode = s.reqApproverMode || 'director';
+  const reqApproverName = reqApproverMode === 'deputy' ? (deputyName || '........................................')
+    : reqApproverMode === 'head' ? headName
+    : reqApproverMode === 'custom' ? (s.reqApproverCustom || '........................................')
+    : directorName;
+  const reqApproverPos = reqApproverMode === 'deputy' ? deputyPos
+    : reqApproverMode === 'head' ? headPos
+    : reqApproverMode === 'custom' ? 'ผู้สั่งจ่ายพัสดุ'
+    : directorPos;
+
+  const projPlanSignerMode = s.projPlanSignerMode || 'financeHead';
+  const projPlanSignerName = projPlanSignerMode === 'finance' ? (s.financeName || '')
+    : projPlanSignerMode === 'custom' ? (s.projPlanSignerCustom || '')
+    : financeHeadName;
+  const projPlanSignerPos = projPlanSignerMode === 'finance' ? financePos
+    : projPlanSignerMode === 'custom' ? 'งานนโยบายและแผน'
+    : 'หัวหน้าการเงิน';
+
+  return {
+    s,
+    agency,
+    parent,
+    address: s.address || '',
+    agencyHeader: showParent ? `${agency} ${parent}` : agency,
+    directorName,
+    directorPos,
+    directorTitleMode,
+    deputyName,
+    deputyPos,
+    officerName: s.officerName || '........................................',
+    officer2Name: s.officer2Name || '',
+    officerPos: s.officerPos || 'เจ้าหน้าที่',
+    headName,
+    headPos,
+    financeName,
+    financePos,
+    financeHeadName,
+    poSignerMode, poSignerName, poSignerPos,
+    reqApproverMode, reqApproverName, reqApproverPos,
+    reqRequesterMode: s.reqRequesterMode || 'inspector1',
+    projProposerMode: s.projProposerMode || 'responsible',
+    projPlanSignerMode, projPlanSignerName, projPlanSignerPos,
+    showDeputy: String(s.showDeputy) === 'TRUE',
+    showDeputyProject: String(s.showDeputyProject) === 'TRUE',
+    showFinanceHead: String(s.showFinanceHead) === 'TRUE',
+    garudaMemo: mkGaruda(''),
+    garudaCenter: mkGaruda('center'),
+    garudaPo: mkGaruda('po'),
+    fontCss: useThaiDigits()
+      ? "'TH SarabunIT๙', 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', serif"
+      : "'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', serif"
+  };
+}
+
+function getVendorObj(proc) {
+  const vs = (window.APP_DATA && window.APP_DATA.vendors) || [];
+  return vs.find(v => (proc.vendorId && String(v.id) === String(proc.vendorId)) || (proc.vendorName && v.name === proc.vendorName)) || {
+    name: proc.vendorName || '........................................',
+    taxId: '-', address: '-', phone: '-'
+  };
+}
+
+function wrapSheet(org, innerHtml, extraClass) {
+  return `<div class="doc-sheet ${extraClass || ''}" style="font-family:${org.fontCss};">${innerHtml}</div>`;
+}
+
+function memoHeaderHtml(org, docNo, dateStr, subject, toTitle, deptName) {
+  const fullNo = toDocDigits((org.s.docPrefix || '') + (docNo || ''));
+  const officeLine = deptName ? `${deptName} ${org.agencyHeader}` : org.agencyHeader;
+  return `
+    <table class="memo-hd">
+      <tr>
+        <td style="width:18%;">${org.garudaMemo}</td>
+        <td style="width:64%;"><div class="memo-title">บันทึกข้อความ</div></td>
+        <td style="width:18%;"></td>
+      </tr>
+    </table>
+    <table class="memo-tb">
+      <tr>
+        <td colspan="2"><div class="mh-line"><span class="mh-lbl">ส่วนราชการ</span><span class="mh-val">${officeLine}</span></div></td>
+      </tr>
+      <tr>
+        <td style="width:52%;"><div class="mh-line"><span class="mh-lbl">ที่</span><span class="mh-val">${fullNo || '....................................'}</span></div></td>
+        <td style="width:48%;"><div class="mh-line"><span class="mh-lbl">วันที่</span><span class="mh-val">${thaiDate(dateStr)}</span></div></td>
+      </tr>
+      <tr>
+        <td colspan="2"><div class="mh-line"><span class="mh-lbl">เรื่อง</span><span class="mh-val">${subject}</span></div></td>
+      </tr>
+    </table>
+    <div class="memo-rule"></div>
+    <p class="memo-to">เรียน &nbsp;&nbsp;${toTitle || org.directorPos}</p>
+  `;
+}
+
+function sigCellHtml(name, roleLine, dateStr, topNote, extraCls) {
+  return `
+    <div class="sig-cell ${extraCls || ''}">
+      ${topNote ? `<p class="sig-sub">${topNote}</p>` : ''}
+      <p class="${topNote ? 'sig-after-cmd' : ''}">ลงชื่อ ................................................</p>
+      <p class="sig-sub">(${name || '................................................'})</p>
+      ${roleLine ? `<p class="sig-sub">${roleLine}</p>` : ''}
+      ${dateStr !== undefined ? `<p class="sig-sub">วันที่ ${dateStr ? thaiDate(dateStr) : '........./....................../...........'}</p>` : ''}
+    </div>
+  `;
+}
+
+function officerHeadDirectorSig(org, dateStr) {
+  const row1 = `<div class="sig-row">
+    ${sigCellHtml(org.officerName, org.officerPos, dateStr)}
+    ${sigCellHtml(org.headName, org.headPos, dateStr)}
+  </div>`;
+  const row2 = `<div class="sig-row follow">
+    ${org.showDeputy ? sigCellHtml(org.deputyName, org.deputyPos, dateStr, 'ความเห็นรองผู้อำนวยการ') : '<div class="sig-cell"></div>'}
+    ${sigCellHtml(org.directorName, org.directorPos, dateStr, '☐ เห็นชอบ &nbsp;&nbsp; ☐ อนุมัติ')}
+  </div>`;
+  return row1 + row2;
+}
+
+function calcWhtAmount(proc) {
+  const total = Number(proc.grandTotal || 0);
+  const base = Number(proc.subtotal || total);
+  if (proc.whtMode !== 'deduct') return 0;
+  // หัก ณ ที่จ่าย 1% ตามมาตรฐานโรงเรียน (สำหรับนิติบุคคล/กรณีหัก)
+  return Number((base * 0.01).toFixed(2));
+}
+
+/* ===== Universal Withholding Tax Engine (Page 1: แบบ 4235 + Page 2: มาตรา 50 ทวิ) ===== */
+function isJuristicEntity(vendor) {
+  const t = String((vendor && vendor.type) || '');
+  const n = String((vendor && vendor.name) || '');
+  if (/นิติบุคคล|บริษัท|ห้างหุ้นส่วน|juristic/i.test(t)) return true;
+  if (/บุคคลธรรมดา|individual/i.test(t)) return false;
+  return /บริษัท|ห้างหุ้นส่วน|หจก\.|จำกัด|สมาคม|มูลนิธิ|สหกรณ์/.test(n);
+}
+
+function splitMoneyBahtSatang(n) {
+  const num = Number(n || 0);
+  const fixed = num.toFixed(2).split('.');
+  const bahtStr = Number(fixed[0]).toLocaleString('en-US');
+  return {
+    baht: toDocDigits(bahtStr),
+    satang: toDocDigits(fixed[1])
+  };
+}
+
+function renderTaxIdBoxes(taxId, count) {
+  const clean = String(taxId || '').replace(/[^0-9]/g, '');
+  const digits = [];
+  for (let i = 0; i < count; i++) {
+    digits.push(clean[i] ? toDocDigits(clean[i]) : '&nbsp;');
+  }
+  // 13 หลัก: 1-4-5-2-1 | 10 หลัก: 1-4-4-1
+  const groups = count === 13 ? [1, 4, 5, 2, 1] : [1, 4, 4, 1];
+  let idx = 0;
+  const parts = groups.map(g => {
+    let chunk = '';
+    for (let k = 0; k < g; k++) {
+      chunk += `<span class="t50-dbox">${digits[idx++] || '&nbsp;'}</span>`;
+    }
+    return chunk;
+  });
+  return `<span class="t50-digits">${parts.join('<span class="t50-dash">-</span>')}</span>`;
+}
+
+function normalizeWhtPayload(sourceType, rec) {
+  const r = rec || {};
+  let vendor = getVendorObj(r);
+  let docNo = r.poNo || r.reqNo || r.docNo || '';
+  let bookNo = '';
+  let payDate = r.payApproveDate || r.deliveryDate || r.receiptDate || r.docDate || r.reqDate || '';
+  let title = r.title || '';
+  let buyType = r.buyType || 'ซื้อ';
+  let isService = buyType === 'จ้าง' || buyType === 'เช่า';
+  let grandTotal = Number(r.grandTotal || r.totalAmount || 0);
+  let baseAmount = Number(r.subtotal || grandTotal);
+  let vatAmount = Number(r.vatAmount || Math.max(0, grandTotal - baseAmount));
+  let isJuristic = isJuristicEntity(vendor);
+  let whtAmount = 0;
+
+  if (sourceType === 'procurement') {
+    whtAmount = calcWhtAmount(r);
+  } else if (sourceType === 'personhire') {
+    vendor = {
+      name: r.personName || '........................................',
+      taxId: r.personTaxId || '',
+      address: r.personAddress || '-',
+      phone: r.personPhone || '-',
+      type: 'บุคคลธรรมดา'
+    };
+    docNo = r.contractNo || r.reqNo || '';
+    payDate = r.contractDate || r.startDate || r.reqDate || '';
+    buyType = 'จ้าง';
+    isService = true;
+    isJuristic = false;
+    grandTotal = Number(r.totalAmount || r.monthlyRate || 0);
+    baseAmount = grandTotal;
+    vatAmount = 0;
+    // เกณฑ์กรมสรรพากร: บุคคลธรรมดาตั้งแต่ 10,000 บาท หัก 1%
+    whtAmount = baseAmount >= 10000 ? Number((baseAmount * 0.01).toFixed(2)) : 0;
+  } else if (sourceType === 'books') {
+    const linked = r.linkedProcId
+      ? (window.APP_DATA && window.APP_DATA.procurements || []).find(p => String(p.id) === String(r.linkedProcId))
+      : null;
+    if (linked) {
+      vendor = getVendorObj(linked);
+      docNo = linked.poNo || linked.reqNo || r.docNo || '';
+      payDate = linked.payApproveDate || linked.deliveryDate || r.docDate || '';
+      grandTotal = Number(linked.grandTotal || r.totalAmount || 0);
+      baseAmount = Number(linked.subtotal || grandTotal);
+      vatAmount = Number(linked.vatAmount || Math.max(0, grandTotal - baseAmount));
+      isJuristic = isJuristicEntity(vendor);
+      whtAmount = calcWhtAmount(linked);
+    } else {
+      isJuristic = isJuristicEntity(vendor);
+      const meetsRule = isJuristic ? baseAmount >= 500 : baseAmount >= 10000;
+      whtAmount = meetsRule ? Number((baseAmount * 0.01).toFixed(2)) : 0;
+    }
+  } else {
+    // w804, w119: เกณฑ์กรมสรรพากร (นิติบุคคล >= 500 บาท / บุคคลธรรมดา >= 10,000 บาท หัก 1%)
+    if (sourceType === 'w804') {
+      docNo = r.receiptNo || r.reqNo || r.projNo || '';
+      bookNo = r.receiptBook || '';
+      payDate = r.receiptDate || r.summaryDate || r.reqDate || '';
+    }
+    const meetsRule = isJuristic ? baseAmount >= 500 : baseAmount >= 10000;
+    whtAmount = meetsRule ? Number((baseAmount * 0.01).toFixed(2)) : 0;
+  }
+
+  const cleanTitle = String(title || '').trim();
+  const incomeDesc = !cleanTitle
+    ? (isService ? 'ค่าจ้าง/ค่าบริการ' : 'ค่าจัดซื้อพัสดุ')
+    : (/^ค่า/.test(cleanTitle)
+      ? cleanTitle
+      : (/^(จัดซื้อ|ซื้อ|จัดจ้าง|จ้าง|เช่า)/.test(cleanTitle) ? 'ค่า' + cleanTitle : (isService ? 'ค่าจ้าง' : 'ค่าซื้อ') + cleanTitle));
+
+  return {
+    sourceType,
+    docNo,
+    bookNo,
+    payDate,
+    title,
+    buyType,
+    isService,
+    vendor,
+    isJuristic,
+    pndType: isJuristic ? 'pnd53' : 'pnd3',
+    baseAmount,
+    vatAmount,
+    grandTotal,
+    whtAmount,
+    netPay: Math.max(0, grandTotal - whtAmount),
+    incomeDesc
+  };
+}
+
+function renderWht4235PageHtml(org, p) {
+  const v = p.vendor;
+  return wrapSheet(org, `
+    <h2 class="doc">หนังสือรับรองการหักภาษี ณ ที่จ่าย (แบบ ๔๒๓๕)</h2>
+    <p class="center" style="font-size:14pt;">ตามมาตรา ๕๐ ทวิ แห่งประมวลรัษฎากร</p>
+    <table class="doc-tbl">
+      <tr><td><strong>ผู้มีหน้าที่หักภาษี ณ ที่จ่าย:</strong> ${org.agency}<br>ที่อยู่: ${toDocDigits(org.address || '-')} · เลขประจำตัวผู้เสียภาษี: ${toDocDigits(org.s.taxId || '-')}</td></tr>
+      <tr><td><strong>ผู้ถูกหักภาษี ณ ที่จ่าย:</strong> ${v.name}<br>ที่อยู่: ${toDocDigits(v.address || '-')} · เลขประจำตัวผู้เสียภาษี: ${toDocDigits(v.taxId || '-')}</td></tr>
+    </table>
+    <table class="doc-tbl">
+      <thead><tr><th>ประเภทเงินได้พึงประเมินที่จ่าย</th><th style="width:20%;">วัน เดือน ปี ที่จ่าย</th><th style="width:18%;">จำนวนเงินที่จ่าย</th><th style="width:18%;">ภาษีที่หักนำส่ง</th></tr></thead>
+      <tbody>
+        <tr><td>${p.incomeDesc} (${p.isService ? 'ตามมาตรา ๓ เตรส / ๖๙ ทวิ' : 'ตามมาตรา ๖๙ ทวิ / ๕๐'})</td><td class="c">${thaiDate(p.payDate)}</td><td class="r">${fmtMoney(p.baseAmount)}</td><td class="r">${fmtMoney(p.whtAmount)}</td></tr>
+        <tr><td colspan="2" class="r"><strong>รวมเงินภาษีที่หักนำส่ง (${thaiBahtText(p.whtAmount)})</strong></td><td class="r"><strong>${fmtMoney(p.baseAmount)}</strong></td><td class="r"><strong>${fmtMoney(p.whtAmount)}</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="sig-row" style="margin-top:22pt;"><div class="sig-cell"></div>${sigCellHtml(org.financeName, 'ผู้มีหน้าที่หักภาษี ณ ที่จ่าย', p.payDate)}</div>
+  `);
+}
+
+function renderWht50TawiPageHtml(org, p) {
+  const v = p.vendor;
+  const chk = on => `<span class="t50-chk">${on ? '✓' : '&nbsp;'}</span>`;
+  const payShort = p.payDate ? thaiShortDate(p.payDate) : '';
+  const baseSplit = splitMoneyBahtSatang(p.baseAmount);
+  const whtSplit = splitMoneyBahtSatang(p.whtAmount);
+  const hasVal = p.baseAmount > 0 || p.whtAmount > 0;
+  const row5Val = p.isService && hasVal;
+  const row6Val = !p.isService && hasVal;
+  const row6Text = row6Val ? `${p.incomeDesc} (มาตรา ๖๙ ทวิ)` : '';
+  const signDateParts = (() => {
+    if (!p.payDate) return '............ / ............................ / ................';
+    const pts = String(p.payDate).split('-');
+    if (pts.length !== 3) return toDocDigits(p.payDate);
+    const y = Number(pts[0]) < 2400 ? Number(pts[0]) + 543 : Number(pts[0]);
+    const m = THAI_MONTHS[Number(pts[1]) - 1] || pts[1];
+    return toDocDigits(`${Number(pts[2])} / ${m} / ${y}`);
+  })();
+
+  const emptyCols = '<td class="no-tb c"></td><td class="no-tb baht"></td><td class="no-tb sat"></td><td class="no-tb baht"></td><td class="no-tb sat"></td>';
+  const dotCols = '<td class="dot-b c"></td><td class="dot-b baht"></td><td class="dot-b sat"></td><td class="dot-b baht"></td><td class="dot-b sat"></td>';
+  const filledCols = `<td class="dot-b c"><strong>${payShort}</strong></td><td class="dot-b baht"><strong>${baseSplit.baht}</strong></td><td class="dot-b sat"><strong>${baseSplit.satang}</strong></td><td class="dot-b baht"><strong>${whtSplit.baht}</strong></td><td class="dot-b sat"><strong>${whtSplit.satang}</strong></td>`;
+
+  return wrapSheet(org, `
+    <div class="t50-top-note">
+      <div><strong>ฉบับที่ 1</strong> <em>(สำหรับผู้ถูกหักภาษี ณ ที่จ่าย ใช้แนบพร้อมกับแบบแสดงรายการภาษี)</em></div>
+      <div><strong>ฉบับที่ 2</strong> <em>(สำหรับผู้ถูกหักภาษี ณ ที่จ่าย เก็บไว้เป็นหลักฐาน)</em></div>
+    </div>
+    <div class="t50-frame">
+      <table class="t50-header-tbl">
+        <tr>
+          <td style="width:20%;"></td>
+          <td style="width:60%;">
+            <div class="t50-title">หนังสือรับรองการหักภาษี ณ ที่จ่าย</div>
+            <div class="t50-sub">ตามมาตรา 50 ทวิ แห่งประมวลรัษฎากร</div>
+          </td>
+          <td style="width:20%;" class="t50-meta-r">
+            <div>เล่มที่ <span class="t50-dotfill" style="min-width:56px;text-align:center;">${toDocDigits(p.bookNo || '')}</span></div>
+            <div>เลขที่ <span class="t50-dotfill" style="min-width:56px;text-align:center;">${toDocDigits(p.docNo || '')}</span></div>
+          </td>
+        </tr>
+      </table>
+
+      <!-- ผู้มีหน้าที่หักภาษี ณ ที่จ่าย -->
+      <div class="t50-box">
+        <table class="t50-row-tbl">
+          <tr>
+            <td style="width:43%;"><span class="t50-label-lg">ผู้มีหน้าที่หักภาษี ณ ที่จ่าย :-</span></td>
+            <td style="width:57%;text-align:right;">
+              <span style="font-weight:700;font-size:10pt;margin-right:4px;">เลขประจำตัวผู้เสียภาษีอากร (13 หลัก)*</span>
+              ${renderTaxIdBoxes(org.s.taxId, 13)}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:2px;">
+              <strong>ชื่อ</strong> <span class="t50-dotfill" style="width:88%;">${org.agency}</span>
+            </td>
+            <td style="text-align:right;padding-top:2px;">
+              <span style="font-weight:700;font-size:10pt;margin-right:4px;">เลขประจำตัวผู้เสียภาษีอากร</span>
+              ${renderTaxIdBoxes('', 10)}
+            </td>
+          </tr>
+          <tr><td colspan="2" class="t50-hint">(ให้ระบุว่าเป็น บุคคล นิติบุคคล บริษัท สมาคม หรือคณะบุคคล)</td></tr>
+          <tr>
+            <td colspan="2" style="padding-top:2px;">
+              <strong>ที่อยู่</strong> <span class="t50-dotfill" style="width:93%;">${toDocDigits(org.address || '')}</span>
+            </td>
+          </tr>
+          <tr><td colspan="2" class="t50-hint">(ให้ระบุ ชื่ออาคาร/หมู่บ้าน ห้องเลขที่ ชั้นที่ เลขที่ ตรอก/ซอย หมู่ที่ ถนน ตำบล/แขวง อำเภอ/เขต จังหวัด)</td></tr>
+        </table>
+      </div>
+
+      <!-- ผู้ถูกหักภาษี ณ ที่จ่าย -->
+      <div class="t50-box">
+        <table class="t50-row-tbl">
+          <tr>
+            <td style="width:43%;"><span class="t50-label-lg">ผู้ถูกหักภาษี ณ ที่จ่าย :-</span></td>
+            <td style="width:57%;text-align:right;">
+              <span style="font-weight:700;font-size:10pt;margin-right:4px;">เลขประจำตัวผู้เสียภาษีอากร (13 หลัก)*</span>
+              ${renderTaxIdBoxes(v.taxId, 13)}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-top:2px;">
+              <strong>ชื่อ</strong> <span class="t50-dotfill" style="width:88%;">${v.name}</span>
+            </td>
+            <td style="text-align:right;padding-top:2px;">
+              <span style="font-weight:700;font-size:10pt;margin-right:4px;">เลขประจำตัวผู้เสียภาษีอากร</span>
+              ${renderTaxIdBoxes('', 10)}
+            </td>
+          </tr>
+          <tr><td colspan="2" class="t50-hint">(ให้ระบุว่าเป็น บุคคล นิติบุคคล บริษัท สมาคม หรือคณะบุคคล)</td></tr>
+          <tr>
+            <td colspan="2" style="padding-top:2px;">
+              <strong>ที่อยู่</strong> <span class="t50-dotfill" style="width:93%;">${toDocDigits(v.address && v.address !== '-' ? v.address : '')}</span>
+            </td>
+          </tr>
+          <tr><td colspan="2" class="t50-hint">(ให้ระบุ ชื่ออาคาร/หมู่บ้าน ห้องเลขที่ ชั้นที่ เลขที่ ตรอก/ซอย หมู่ที่ ถนน ตำบล/แขวง อำเภอ/เขต จังหวัด)</td></tr>
+          <tr>
+            <td colspan="2" style="padding-top:3px;">
+              <table class="t50-row-tbl" style="font-size:9.8pt;">
+                <tr>
+                  <td style="width:31%;vertical-align:top;">
+                    <strong>ลำดับที่</strong><span class="t50-seq-box">${toDocDigits(p.docNo || '')}</span><strong>ในแบบ</strong>
+                    <div style="font-size:7.6pt;line-height:1.05;margin-top:2px;">(ให้สามารถอ้างอิงหรือสอบยันกันได้ระหว่างลำดับที่ตาม<br>หนังสือรับรองฯ กับแบบยื่นรายการภาษีหักที่จ่าย)</div>
+                  </td>
+                  <td style="width:69%;vertical-align:top;">
+                    <div style="margin-bottom:3px;">
+                      <span style="display:inline-block;width:21%;">${chk(false)}(1) ภ.ง.ด.1ก</span>
+                      <span style="display:inline-block;width:29%;">${chk(false)}(2) ภ.ง.ด.1ก พิเศษ</span>
+                      <span style="display:inline-block;width:23%;">${chk(false)}(3) ภ.ง.ด.2</span>
+                      <span style="display:inline-block;width:23%;">${chk(p.pndType === 'pnd3')}(4) ภ.ง.ด.3</span>
+                    </div>
+                    <div>
+                      <span style="display:inline-block;width:21%;">${chk(false)}(5) ภ.ง.ด.2ก</span>
+                      <span style="display:inline-block;width:29%;">${chk(false)}(6) ภ.ง.ด.3ก</span>
+                      <span style="display:inline-block;width:23%;">${chk(p.pndType === 'pnd53')}(7) ภ.ง.ด.53</span>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- ตารางประเภทเงินได้พึงประเมิน -->
+      <table class="t50-tbl">
+        <thead>
+          <tr>
+            <th style="width:57%;">ประเภทเงินได้พึงประเมินที่จ่าย</th>
+            <th style="width:15%;">วัน เดือน<br>หรือปีภาษี ที่จ่าย</th>
+            <th colspan="2" style="width:14%;">จำนวนเงินที่จ่าย</th>
+            <th colspan="2" style="width:14%;">ภาษีที่หัก<br>และนำส่งไว้</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="no-tb">1. เงินเดือน ค่าจ้าง เบี้ยเลี้ยง โบนัส ฯลฯ ตามมาตรา 40 (1)</td>${dotCols}</tr>
+          <tr><td class="no-tb">2. ค่าธรรมเนียม ค่านายหน้า ฯลฯ ตามมาตรา 40 (2)</td>${dotCols}</tr>
+          <tr><td class="no-tb">3. ค่าแห่งลิขสิทธิ์ ฯลฯ ตามมาตรา 40 (3)</td>${dotCols}</tr>
+          <tr><td class="no-tb">4. (ก) ดอกเบี้ย ฯลฯ ตามมาตรา 40 (4) (ก)</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:14px;">(ข) เงินปันผล เงินส่วนแบ่งกำไร ฯลฯ ตามมาตรา 40 (4) (ข)</td>${emptyCols}</tr>
+          <tr><td class="no-tb" style="padding-left:24px;">(1) กรณีผู้ได้รับเงินปันผลได้รับเครดิตภาษี โดยจ่ายจากกำไรสุทธิของกิจการที่ต้องเสียภาษีเงินได้นิติบุคคลในอัตราดังนี้</td>${emptyCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(1.1) อัตราร้อยละ 30 ของกำไรสุทธิ</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(1.2) อัตราร้อยละ 25 ของกำไรสุทธิ</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(1.3) อัตราร้อยละ 20 ของกำไรสุทธิ</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(1.4) อัตราอื่น ๆ (ระบุ).................. ของกำไรสุทธิ</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:24px;">(2) กรณีผู้ได้รับเงินปันผลไม่ได้รับเครดิตภาษี เนื่องจากจ่ายจาก</td>${emptyCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(2.1) กำไรสุทธิของกิจการที่ได้รับยกเว้นภาษีเงินได้นิติบุคคล</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(2.2) เงินปันผลหรือเงินส่วนแบ่งของกำไรที่ได้รับยกเว้นไม่ต้องนำมารวมคำนวณเป็นรายได้เพื่อเสียภาษีเงินได้นิติบุคคล</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(2.3) กำไรสุทธิส่วนที่ได้หักผลขาดทุนสุทธิยกมาไม่เกิน 5 ปี ก่อนรอบระยะเวลาบัญชีปีปัจจุบัน</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(2.4) กำไรที่รับรู้ทางบัญชีโดยวิธีส่วนได้เสีย (equity method)</td>${dotCols}</tr>
+          <tr><td class="no-tb" style="padding-left:38px;">(2.5) อื่น ๆ (ระบุ)...........................................................................</td>${dotCols}</tr>
+          <tr>
+            <td class="no-tb">5. การจ่ายเงินได้ที่ต้องหักภาษี ณ ที่จ่าย ตามคำสั่งกรมสรรพากรที่ออกตามมาตรา 3 เตรส เช่น รางวัล ส่วนลดหรือประโยชน์ใด ๆ เนื่องจากการส่งเสริมการขาย รางวัลในการประกวด การแข่งขัน การชิงโชค ค่าแสดงของนักแสดงสาธารณะ ค่าจ้างทำของ ค่าโฆษณา ค่าเช่า ค่าขนส่ง ค่าบริการ ค่าเบี้ยประกันวินาศภัย ฯลฯ${row5Val ? `<br><span style="padding-left:12px;"><strong>(${p.incomeDesc})</strong></span>` : ''}</td>
+            ${row5Val ? filledCols : dotCols}
+          </tr>
+          <tr>
+            <td class="no-tb" style="padding-bottom:4px;">6. อื่น ๆ (ระบุ) <span class="t50-dotfill" style="width:78%;">${row6Text}</span></td>
+            ${row6Val ? filledCols : dotCols}
+          </tr>
+          <tr>
+            <td colspan="2" class="r" style="font-weight:700;padding:3px 6px;">รวมเงินที่จ่ายและภาษีที่หักนำส่ง</td>
+            <td class="baht" style="font-weight:700;">${hasVal ? baseSplit.baht : ''}</td>
+            <td class="sat" style="font-weight:700;">${hasVal ? baseSplit.satang : ''}</td>
+            <td class="baht" style="font-weight:700;">${hasVal ? whtSplit.baht : ''}</td>
+            <td class="sat" style="font-weight:700;">${hasVal ? whtSplit.satang : ''}</td>
+          </tr>
+          <tr>
+            <td colspan="6" style="padding:3px 6px;">
+              <strong>รวมเงินภาษีที่หักนำส่ง (ตัวอักษร)</strong>
+              <span class="t50-baht-bar">${thaiBahtText(p.whtAmount)}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- กองทุน -->
+      <div class="t50-box" style="font-size:9.6pt;padding:3px 7px;">
+        <strong>เงินที่จ่ายเข้า</strong> กบข./กสจ./กองทุนสงเคราะห์ครูโรงเรียนเอกชน<span class="t50-dotfill" style="min-width:54px;"></span>บาท
+        &nbsp;กองทุนประกันสังคม<span class="t50-dotfill" style="min-width:54px;"></span>บาท
+        &nbsp;กองทุนสำรองเลี้ยงชีพ<span class="t50-dotfill" style="min-width:54px;"></span>บาท
+      </div>
+
+      <!-- ผู้จ่ายเงิน -->
+      <div class="t50-box" style="font-size:9.8pt;padding:3px 7px;">
+        <strong>ผู้จ่ายเงิน</strong> &nbsp;
+        ${chk(true)}(1) หัก ณ ที่จ่าย &nbsp;&nbsp;
+        ${chk(false)}(2) ออกให้ตลอดไป &nbsp;&nbsp;
+        ${chk(false)}(3) ออกให้ครั้งเดียว &nbsp;&nbsp;
+        ${chk(false)}(4) อื่น ๆ (ระบุ)<span class="t50-dotfill" style="min-width:80px;"></span>
+      </div>
+
+      <!-- คำเตือน + ลงชื่อ -->
+      <table class="t50-row-tbl" style="border:1px solid #000;border-radius:5px;">
+        <tr>
+          <td style="width:40%;border-right:1px solid #000;padding:4px 6px;vertical-align:top;font-size:9.2pt;line-height:1.15;">
+            <table class="t50-row-tbl">
+              <tr>
+                <td style="width:24%;font-weight:700;vertical-align:top;">คำเตือน</td>
+                <td style="width:76%;">ผู้มีหน้าที่ออกหนังสือรับรองการหักภาษี ณ ที่จ่าย ฝ่าฝืนไม่ปฏิบัติตามมาตรา 50 ทวิ แห่งประมวลรัษฎากร ต้องรับโทษทางอาญาตามมาตรา 35 แห่งประมวลรัษฎากร</td>
+              </tr>
+            </table>
+          </td>
+          <td style="width:48%;padding:4px 6px;text-align:center;vertical-align:top;font-size:9.4pt;line-height:1.25;">
+            <div>ขอรับรองว่าข้อความและตัวเลขดังกล่าวข้างต้นถูกต้องตรงกับความจริงทุกประการ</div>
+            <div style="margin-top:8px;">ลงชื่อ.................................................................ผู้จ่ายเงิน</div>
+            <div>(${org.financeName})</div>
+            <div style="margin-top:2px;">${signDateParts}</div>
+            <div style="font-size:8.6pt;">(วัน เดือน ปี ที่ออกหนังสือรับรองฯ)</div>
+          </td>
+          <td style="width:12%;padding:4px;text-align:center;vertical-align:middle;">
+            <div class="t50-stamp"><span>ประทับตรา</span><span>นิติบุคคล</span><span>(ถ้ามี)</span></div>
+          </td>
+        </tr>
+      </table>
+    </div>
+    <div class="t50-footnote">
+      <table class="t50-row-tbl">
+        <tr>
+          <td style="width:36%;vertical-align:top;"><strong>หมายเหตุ</strong> &nbsp; เลขประจำตัวผู้เสียภาษีอากร (13 หลัก)* หมายถึง</td>
+          <td style="width:64%;vertical-align:top;">
+            1. กรณีบุคคลธรรมดาไทย ให้ใช้เลขประจำตัวประชาชนของกรมการปกครอง<br>
+            2. กรณีนิติบุคคล ให้ใช้เลขทะเบียนนิติบุคคลของกรมพัฒนาธุรกิจการค้า<br>
+            3. กรณีอื่น ๆ นอกเหนือจาก 1. และ 2. ให้ใช้เลขประจำตัวผู้เสียภาษีอากร (13 หลัก) ของกรมสรรพากร
+          </td>
+        </tr>
+      </table>
+    </div>
+  `, 'form-50tawi');
+}
+
+function getWhtFormatSetting() {
+  const s = (window.APP_DATA && window.APP_DATA.settings) || {};
+  return s.whtDocFormat || 'both';
+}
+
+function renderWht2PageBundle(sourceType, rec, formatOverride) {
+  const org = getOrgMeta();
+  const payload = normalizeWhtPayload(sourceType, rec);
+  const fmt = formatOverride || getWhtFormatSetting();
+  if (fmt === '50tawi') return renderWht50TawiPageHtml(org, payload);
+  if (fmt === '4235') return renderWht4235PageHtml(org, payload);
+  return renderWht4235PageHtml(org, payload) + renderWht50TawiPageHtml(org, payload);
+}
+
+function renderWht50TawiOnly(sourceType, rec) {
+  return renderWht2PageBundle(sourceType, rec, '50tawi');
+}
+
+/* ===== Delivery Note / Tax Invoice Renderer (Exact PDF Blue-Accent Layout) ===== */
+function renderDeliveryNoteHtml(org, p) {
+  const v = p.vendor || {};
+  const items = p.items || [];
+  const hasVat = p.hasVat !== false && (p.vatMode !== 'none');
+  const titleText = hasVat ? 'ใบส่งสินค้า/ใบกำกับภาษี' : 'ใบส่งสินค้า';
+  const senderName = v.contactName || v.bankAccountName || '';
+  const senderLine = senderName ? `(${senderName})` : '(.............................................)';
+
+  const rowsHtml = (items.length ? items : [{ name: p.title || '-', qty: 1, unit: 'งาน', unitPrice: p.subtotal, total: p.subtotal }])
+    .map((it, idx) => `
+      <tr>
+        <td class="c" style="width:8%;">${toDocDigits(idx + 1)}</td>
+        <td style="width:42%;">${it.name || ''}</td>
+        <td class="r" style="width:10%;">${toDocDigits(it.qty || 1)}</td>
+        <td class="c" style="width:10%;">${it.unit || 'ชิ้น'}</td>
+        <td class="r" style="width:14%;">${fmtMoney(it.unitPrice)}</td>
+        <td class="r" style="width:16%;">${fmtMoney(it.total)} &nbsp;บาท</td>
+      </tr>
+    `).join('');
+
+  return wrapSheet(org, `
+    <table class="deliv-head-tbl">
+      <tr>
+        <td style="width:62%;">
+          <div style="font-size:16pt;font-weight:700;">${v.name || '-'}</div>
+          <div>${toDocDigits(v.address && v.address !== '-' ? v.address : '')}</div>
+          <div>เลขประจำตัวผู้เสียภาษี ${toDocDigits(v.taxId && v.taxId !== '-' ? v.taxId : '-')}</div>
+          <div>โทรศัพท์ ${toDocDigits(v.phone && v.phone !== '-' ? v.phone : '-')}</div>
+        </td>
+        <td style="width:38%;vertical-align:top;padding-top:2pt;">
+          <div class="deliv-title">${titleText}</div>
+          <div class="deliv-copy">ต้นฉบับ</div>
+        </td>
+      </tr>
+    </table>
+
+    <table class="deliv-meta-tbl">
+      <tr>
+        <td style="width:66%;">
+          <div><strong>ลูกค้า</strong> &nbsp;${org.agency}</div>
+          <div><strong>ที่อยู่</strong> &nbsp;${toDocDigits(org.address || '-')}</div>
+          <div><strong>เลขประจำตัวผู้เสียภาษี</strong> &nbsp;${toDocDigits(org.s.taxId || '-')}</div>
+        </td>
+        <td style="width:34%;padding-left:10pt;">
+          <div><strong>เลขที่</strong> ${toDocDigits(p.deliveryNo || '-')} &nbsp;&nbsp;<strong>เล่มที่</strong> ${toDocDigits(p.deliveryBook || '-')}</div>
+          <div><strong>วันที่</strong> ${thaiShortDate(p.deliveryDate)}</div>
+        </td>
+      </tr>
+    </table>
+
+    <table class="deliv-tbl">
+      <thead>
+        <tr>
+          <th class="c" style="width:8%;">ลำดับ</th>
+          <th class="c" style="width:42%;">รายการ</th>
+          <th class="r" style="width:10%;">จำนวน</th>
+          <th class="c" style="width:10%;">หน่วย</th>
+          <th class="r" style="width:14%;">ราคา/หน่วย</th>
+          <th class="r" style="width:16%;">จำนวนเงิน</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+        <tr class="deliv-spacer"><td colspan="6"></td></tr>
+      </tbody>
+      <tfoot>
+        <tr class="deliv-sum-top">
+          <td colspan="4" rowspan="${hasVat ? 3 : 2}" style="vertical-align:bottom;padding-bottom:4pt;">
+            <div style="margin-bottom:8pt;"><strong>หมายเหตุ</strong> ${p.note ? toDocDigits(p.note) : ''}</div>
+            <div><strong>ผู้จัดทำ</strong> &nbsp;${v.name || '-'}</div>
+          </td>
+          <td class="r"><strong>รวมเป็นเงิน</strong></td>
+          <td class="r">${fmtMoney(p.subtotal)} &nbsp;บาท</td>
+        </tr>
+        ${hasVat ? `
+        <tr>
+          <td class="r"><strong>ภาษีมูลค่าเพิ่ม ๗%</strong></td>
+          <td class="r">${fmtMoney(p.vatAmount)} &nbsp;บาท</td>
+        </tr>` : ''}
+        <tr>
+          <td class="r" style="padding-bottom:6pt;"><strong>จำนวนเงินทั้งสิ้น</strong></td>
+          <td class="r" style="padding-bottom:6pt;"><strong>${fmtMoney(p.grandTotal)} &nbsp;บาท</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <table class="deliv-sig-tbl">
+      <tr>
+        <td>
+          <p>ลงชื่อ...........................................ผู้รับสินค้า</p>
+          <p>(.............................................)</p>
+          <p>.........../.................../.............</p>
+        </td>
+        <td>
+          <p>ลงชื่อ...........................................ผู้ส่งสินค้า</p>
+          <p>${senderLine}</p>
+          <p>${thaiFormalDate(p.deliveryDate)}</p>
+        </td>
+      </tr>
+    </table>
+  `, 'form-delivery');
+}
+
+function renderDeliveryForModule(sourceType, rec) {
+  const org = getOrgMeta();
+  const r = rec || {};
+  let items = [];
+  try { items = JSON.parse(r.itemsJson || '[]'); } catch (e) {}
+  const grandTotal = Number(r.grandTotal || r.totalAmount || 0);
+  const subtotal = Number(r.subtotal || grandTotal);
+  const vatAmount = Number(r.vatAmount || Math.max(0, grandTotal - subtotal));
+  return renderDeliveryNoteHtml(org, {
+    vendor: getVendorObj(r),
+    items,
+    title: r.title || '',
+    deliveryNo: r.deliveryNo || r.receiptNo || r.poNo || r.docNo || '-',
+    deliveryBook: r.deliveryBook || r.receiptBook || '-',
+    deliveryDate: r.deliveryDate || r.receiptDate || r.docDate || r.reqDate || '',
+    subtotal,
+    vatAmount,
+    grandTotal,
+    vatMode: r.vatMode || (vatAmount > 0 ? 'vat7' : 'none'),
+    hasVat: r.vatMode ? r.vatMode !== 'none' : vatAmount > 0,
+    note: ''
+  });
+}
+
+/* 6-Column Standard Itemized Table */
+function build6ColTable(items, subtotal, vatAmt, grandTotal, includeVatFooter) {
+  const rows = (items || []).map((it, i) => `
+    <tr>
+      <td class="c">${toDocDigits(i + 1)}</td>
+      <td>${it.name || ''}${it.spec ? '<br><small>' + it.spec + '</small>' : ''}</td>
+      <td class="c">${it.unit || ''}</td>
+      <td class="c">${toDocDigits(it.qty || 0)}</td>
+      <td class="r">${fmtMoney(it.unitPrice || it.quotePrice || 0)}</td>
+      <td class="r">${fmtMoney(it.total || (Number(it.qty || 0) * Number(it.unitPrice || 0)))}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="c">- ไม่มีรายการ -</td></tr>';
+
+  let foot = '';
+  if (includeVatFooter) {
+    foot = `
+      <tr>
+        <td colspan="3" rowspan="3" class="c m"><strong>(${thaiBahtText(grandTotal)})</strong></td>
+        <td colspan="2" class="r">ราคาก่อนภาษีมูลค่าเพิ่ม</td>
+        <td class="r">${fmtMoney(subtotal || grandTotal)}</td>
+      </tr>
+      <tr>
+        <td colspan="2" class="r">ภาษีมูลค่าเพิ่ม ๗%</td>
+        <td class="r">${fmtMoney(vatAmt || 0)}</td>
+      </tr>
+      <tr>
+        <td colspan="2" class="r"><strong>รวมเป็นเงินทั้งสิ้น</strong></td>
+        <td class="r"><strong>${fmtMoney(grandTotal)}</strong></td>
+      </tr>
+    `;
+  } else {
+    foot = `
+      <tr>
+        <td colspan="5" class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(grandTotal)})</strong></td>
+        <td class="r"><strong>${fmtMoney(grandTotal)}</strong></td>
+      </tr>
+    `;
+  }
+
+  return `
+    <table class="doc-tbl">
+      <thead>
+        <tr>
+          <th style="width:6%;">ที่</th>
+          <th style="width:41%;">รายการ / ชนิด / ขนาด / ลักษณะ</th>
+          <th style="width:11%;">หน่วยนับ</th>
+          <th style="width:11%;">จำนวน</th>
+          <th style="width:15%;">ราคา/หน่วย</th>
+          <th style="width:16%;">รวมเป็นเงิน</th>
+        </tr>
+      </thead>
+      <tbody>${rows}${foot}</tbody>
+    </table>
+  `;
+}
+
+/* 7-Column Attachment Table (รายละเอียดแนบท้าย TOR / รายงานขอซื้อ) */
+function build7ColAttachTable(items, grandTotal) {
+  const rows = (items || []).map((it, i) => `
+    <tr>
+      <td class="c">${toDocDigits(i + 1)}</td>
+      <td>${it.name || ''}${it.spec ? ' ' + it.spec : ''}</td>
+      <td class="c">${toDocDigits(it.qty || 0)}</td>
+      <td class="c">${it.unit || ''}</td>
+      <td class="r">${fmtMoney(it.unitPrice || 0)}</td>
+      <td class="r">${fmtMoney(it.quotePrice || it.unitPrice || 0)}</td>
+      <td class="r">${fmtMoney(it.total || (Number(it.qty || 0) * Number(it.unitPrice || 0)))}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="c">- ไม่มีรายการ -</td></tr>';
+
+  return `
+    <table class="doc-tbl">
+      <thead>
+        <tr>
+          <th rowspan="2" style="width:5%;">ที่</th>
+          <th rowspan="2" style="width:41%;">รายละเอียดของพัสดุที่จะซื้อ/จ้าง</th>
+          <th rowspan="2" style="width:8%;">จำนวน</th>
+          <th rowspan="2" style="width:7%;">หน่วย</th>
+          <th rowspan="2" class="hp" style="width:15%;">ราคาที่ได้จากการสืบจากท้องตลาด (หน่วยละ)</th>
+          <th colspan="2" style="font-size:13pt;">จำนวนและวงเงินที่จะขอซื้อครั้งนี้</th>
+        </tr>
+        <tr>
+          <th style="width:11%;font-size:13pt;">หน่วยละ</th>
+          <th style="width:13%;font-size:13pt;">จำนวนเงิน</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+        <tr>
+          <td colspan="6" class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(grandTotal)})</strong></td>
+          <td class="r"><strong>${fmtMoney(grandTotal)}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+}
+
+</script>
+<script>
+/* ===== Main Procurement Document Renderer (18 Core + 10 Add-ons) ===== */
+function renderProcurementDocHtml(proc, docKey, payVariant) {
+  const org = getOrgMeta();
+  const v = getVendorObj(proc);
+  let items = [];
+  try { items = JSON.parse(proc.itemsJson || '[]'); } catch (e) {}
+  let customDocs = {};
+  try { customDocs = JSON.parse(proc.customDocsJson || '{}'); } catch (e) {}
+
+  // Per-job custom override (สำหรับ opt_wht4235 ในโหมดทั้ง 2 หน้า ยังแนบหน้า 50 ทวิ PDF ต่อท้ายเสมอ)
+  if (customDocs[docKey]) {
+    if (docKey === 'opt_wht4235' && getWhtFormatSetting() === 'both') {
+      const payload = normalizeWhtPayload('procurement', proc);
+      return wrapSheet(org, customDocs[docKey]) + renderWht50TawiPageHtml(org, payload);
+    }
+    return wrapSheet(org, customDocs[docKey]);
+  }
+
+  // Org-wide template override
+  const orgTpl = ((window.APP_DATA && window.APP_DATA.customTemplates) || []).find(t => t.docKey === docKey);
+  if (orgTpl && orgTpl.customBody) {
+    const hydrated = orgTpl.customBody
+      .replace(/\{\{AGENCY\}\}/g, org.agency)
+      .replace(/\{\{TITLE\}\}/g, proc.title || '')
+      .replace(/\{\{VENDOR\}\}/g, v.name || '')
+      .replace(/\{\{TOTAL\}\}/g, fmtMoney(proc.grandTotal))
+      .replace(/\{\{TOTAL_TEXT\}\}/g, thaiBahtText(proc.grandTotal))
+      .replace(/\{\{DATE\}\}/g, thaiDate(proc.reqDate));
+    if (docKey === 'opt_wht4235' && getWhtFormatSetting() === 'both') {
+      const payload = normalizeWhtPayload('procurement', proc);
+      return wrapSheet(org, hydrated) + renderWht50TawiPageHtml(org, payload);
+    }
+    return wrapSheet(org, hydrated);
+  }
+
+  const buyType = proc.buyType || 'ซื้อ';
+  // งานจ้าง/เช่า ใช้เจ้าหน้าที่พัสดุ คนที่ 2 หากได้กรอกไว้
+  if ((buyType === 'จ้าง' || buyType === 'เช่า') && org.officer2Name) {
+    org.officerName = org.officer2Name;
+  }
+  const total = Number(proc.grandTotal || 0);
+  const sub = Number(proc.subtotal || total);
+  const vat = Number(proc.vatAmount || 0);
+  const wht = calcWhtAmount(proc);
+  const netPay = Math.max(0, total - wht);
+  const nItems = items.length || 1;
+  const projLabel = proc.planName || proc.title || '-';
+  const proposer = proc.inspector1 || org.officerName;
+  const dur = toDocDigits(proc.durationDays || 5);
+  const fy = toDocDigits(proc.fiscalYear || '2570');
+  const fund = proc.fundType || 'งบอุดหนุน';
+  const reasonRaw = (proc.reason || 'ใช้ในการจัดการเรียนการสอนและบริหารงานของโรงเรียน').trim();
+  const reason = reasonRaw.replace(/^เพื่อ\s*/, '');
+  const getStaffPos_ = (fullName, fallback) => {
+    if (!fullName) return fallback || 'ครู';
+    const st = ((window.APP_DATA && window.APP_DATA.staff) || []).find(s => `${s.prefix||''}${s.firstName||''} ${s.lastName||''}`.trim() === String(fullName).trim());
+    return (st && st.position) ? st.position : (fallback || 'ครู');
+  };
+  const isCommittee = proc.inspectMode === 'committee' || Boolean(proc.inspector2 || proc.inspector3);
+  const inspList = [
+    { name: proposer, pos: getStaffPos_(proposer, 'ครู'), role: isCommittee ? 'ประธานกรรมการตรวจรับพัสดุ' : 'ผู้ตรวจรับพัสดุ' },
+    proc.inspector2 ? { name: proc.inspector2, pos: getStaffPos_(proc.inspector2, 'ครู'), role: 'กรรมการตรวจรับพัสดุ' } : null,
+    proc.inspector3 ? { name: proc.inspector3, pos: getStaffPos_(proc.inspector3, 'ครู'), role: 'กรรมการตรวจรับพัสดุ' } : null
+  ].filter(Boolean);
+  const reqNo = proc.reqNo || proc.poNo || '';
+  const reqDate = proc.reqDate || proc.poDate || '';
+  const poDate = proc.poDate || proc.approveDate || reqDate;
+  const delDate = proc.deliveryDate || proc.inspectDate || '';
+  const payDate = proc.payApproveDate || proc.inspectDoneDate || delDate;
+
+  /* ---------- PHASE 1 : ช่วงเตรียมการ (8 ฉบับ) ---------- */
+  if (docKey === 'p1_proj') {
+    const cleanT = cleanProcTitle(proc.title, buyType);
+    const subjProj = proc.planName ? `ขออนุมัติดำเนินงาน${proc.planName} (จัด${buyType}${cleanT})` : `ขออนุมัติดำเนินงานจัด${buyType}${cleanT}`;
+    const linkedPlan = proc.planId ? ((window.APP_DATA && window.APP_DATA.plans) || []).find(pl => String(pl.id) === String(proc.planId)) : null;
+    const projProposer = org.projProposerMode === 'blank'
+      ? '....................................................'
+      : ((linkedPlan && linkedPlan.responsible) || proc.inspector1 || org.officerName);
+    const planSignerName = org.projPlanSignerName || '....................................................';
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, proc.projNo || reqNo, proc.projDate || reqDate, subjProj, undefined, proc.department)}
+      <p style="text-align:left;">สิ่งที่ส่งมาด้วย &nbsp;&nbsp;๑. สำเนา${projLabel} จำนวน ๑ ฉบับ</p>
+      <p class="ind">ด้วยข้าพเจ้า ${projProposer} ตำแหน่งครู ${org.agency} มีความประสงค์จะขอจัดกิจกรรมตามแผนการดำเนินงาน ${projLabel} ซึ่งเป็นงานที่ได้รับมอบหมายตามแผนปฏิบัติการประจำปีงบประมาณ ${fy} วงเงินงบประมาณ ${fmtMoney(total)} บาท (${thaiBahtText(total)}) จาก${fund} โดยมีวัตถุประสงค์เพื่อ${reason}</p>
+      <p class="ind">ในการนี้ จึงขออนุมัติดำเนินงาน${projLabel} ดังกล่าวตามเอกสารที่แนบมาพร้อมนี้ ต่อไป</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</p>
+      <table class="plain" style="margin-top:10pt;">
+        <tr>
+          <td style="width:48%;text-align:center;vertical-align:top;">
+            <p class="center"><strong>ความเห็นงานนโยบายและแผน</strong></p>
+            <p class="center">☐ อยู่ในแผนปฏิบัติการ &nbsp; ☐ นอกแผน</p>
+            <p class="center" style="margin-top:12pt;">ลงชื่อ ................................................</p>
+            <p class="center">(${planSignerName})</p>
+            <p class="center">${org.projPlanSignerPos}</p>
+          </td>
+          <td style="width:52%;text-align:center;vertical-align:top;">
+            <p class="center">ลงชื่อ ................................................ ผู้เสนอโครงการ</p>
+            <p class="center">(${projProposer})</p>
+            <p class="center">ครู ${org.agency}</p>
+          </td>
+        </tr>
+        ${org.showDeputyProject ? `<tr><td></td><td style="padding-top:8pt;text-align:center;">
+          <p class="center"><strong>ความเห็นรองผู้อำนวยการ</strong></p>
+          <p class="center" style="margin-top:10pt;">ลงชื่อ ................................................</p>
+          <p class="center">(${org.deputyName || '................................................'})</p><p class="center">${org.deputyPos}</p>
+        </td></tr>` : ''}
+        <tr><td></td><td style="padding-top:10pt;text-align:center;">
+          <p class="center"><strong>ความเห็น/ข้อเสนอแนะของผู้บริหาร</strong></p>
+          <p class="center">☐ อนุมัติ &nbsp;&nbsp;&nbsp;&nbsp; ☐ ไม่อนุมัติ</p>
+          <p class="center" style="margin-top:12pt;">ลงชื่อ ................................................</p>
+          <p class="center">(${org.directorName})</p>
+          <p class="center">${org.directorPos}</p>
+        </td></tr>
+      </table>
+    `, 'sq');
+  }
+
+  if (docKey === 'p1_survey_req') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, proc.projNo || reqNo, proc.projDate || reqDate, `ขออนุมัติรายละเอียดการสำรวจความต้องการใช้พัสดุ (${proc.title})`)}
+      <p><strong>สิ่งที่ส่งมาด้วย</strong> &nbsp; ๑. รายละเอียดการสำรวจความต้องการใช้พัสดุ จำนวน ๑ ฉบับ</p>
+      <p class="ind">ด้วยข้าพเจ้า ${proposer} ${proc.department || 'ฝ่ายบริหารงานทั่วไป'} ${org.agency} มีความประสงค์ขออนุมัติรายละเอียดการสำรวจความต้องการใช้พัสดุสำหรับ${proc.title} ตามแผนงาน/โครงการ ${projLabel} จำนวน ${toDocDigits(nItems)} รายการ วงเงินประมาณ ${fmtMoney(total)} บาท (${thaiBahtText(total)}) เพื่อ${reason}</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</p>
+      <table class="plain" style="margin-top:14pt;">
+        <tr><td style="width:42%;"></td><td style="width:58%;text-align:center;">
+          <p class="center">ลงชื่อ .................................................... ผู้เสนอความต้องการ</p>
+          <p class="center">(${proposer})</p>
+          <p class="center">ตำแหน่ง ครู ${org.agency}</p>
+        </td></tr>
+        <tr><td></td><td style="padding-top:14pt;text-align:center;">
+          <p class="center"><strong>ความเห็น/ข้อเสนอแนะของผู้บริหาร</strong></p>
+          <p class="center">☐ อนุมัติ &nbsp;&nbsp;&nbsp;&nbsp; ☐ ไม่อนุมัติ</p>
+          <div class="dotted-line"></div>
+          <p class="center" style="margin-top:14pt;">ลงชื่อ ....................................................</p>
+          <p class="center">(${org.directorName})</p>
+          <p class="center">${org.directorPos}</p>
+        </td></tr>
+      </table>
+    `);
+  }
+
+  if (docKey === 'p1_survey') {
+    return wrapSheet(org, `
+      <h2 class="doc">รายละเอียดการสำรวจความต้องการใช้พัสดุ</h2>
+      <p class="center">${proc.title} (${projLabel})</p>
+      <p class="center">${org.agencyHeader}</p>
+      <p class="ind" style="margin-top:8pt;">ข้าพเจ้า ${proposer} มีความต้องการใช้พัสดุในการปฏิบัติงาน ${proc.title} ดังรายการต่อไปนี้</p>
+      ${build6ColTable(items, sub, vat, total, false)}
+      <div class="sig-row" style="margin-top:20pt;">
+        <div class="sig-cell"></div>
+        ${sigCellHtml(proposer, 'ผู้เสนอความต้องการ', undefined)}
+      </div>
+    `);
+  }
+
+  if (docKey === 'p1_tor_req' || docKey === 'p1_tor_order' || docKey === 'p1_tor_approve' || docKey === 'p1_tor' || docKey === 'p1_tor_use') {
+    return renderProcTorDocs_(org, proc, docKey, { items, buyType, total, sub, vat, nItems, projLabel, proposer, dur, fy, fund, reason, reqNo, reqDate, getStaffPos_ });
+  }
+
+  /* ---------- PHASE 2 : ช่วงการซื้อ/จ้าง (10 ฉบับ — ตามระเบียบงานสารบรรณ) ---------- */
+  if (docKey === 'p2_req') {
+    const cleanT = cleanProcTitle(proc.title, buyType);
+    const page1 = wrapSheet(org, `
+      ${memoHeaderHtml(org, reqNo, reqDate, `รายงานขอ${buyType}${cleanT}`, undefined, proc.department)}
+      <p class="ind">ด้วย ${proc.department || 'ฝ่ายบริหารงานทั่วไป'} ${org.agency} มีความประสงค์จะจัด${buyType}${cleanT} โดยวิธีเฉพาะเจาะจง อาศัยอำนาจตามพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ มาตรา ๕๖ วรรคหนึ่ง (๒) (ข) ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๒๒ ข้อ ๒๕ (๕) และข้อ ๗๙ และกฎกระทรวงกำหนดวงเงินการจัดซื้อจัดจ้างพัสดุโดยวิธีเฉพาะเจาะจง และวงเงินการจัดซื้อจัดจ้างในการแต่งตั้งคณะกรรมการ/ผู้ตรวจรับพัสดุ พ.ศ. ๒๕๖๐ ข้อ ๑ และข้อ ๕ จึงขอรายงานรายละเอียดดังต่อไปนี้</p>
+      <p class="ind">๑. เหตุผลความจำเป็น เพื่อ${reason}</p>
+      <p class="ind">๒. รายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะ${buyType} จำนวน ${toDocDigits(nItems)} รายการ ${proc.scope || '(รายละเอียดดังแนบ)'}</p>
+      <p class="ind">๓. ราคากลางของพัสดุที่จะ${buyType} เป็นเงิน ${fmtMoney(total)} บาท (${proc.priceSource || 'สืบราคาจากท้องตลาด'})</p>
+      <p class="ind">๔. วงเงินที่จะ${buyType} เป็นเงิน ${fmtMoney(total)} บาท (${thaiBahtText(total)}) จาก${fund}</p>
+      <p class="ind">๕. กำหนดเวลาที่ต้องการใช้พัสดุนั้น ภายใน ${dur} วัน${proc.workDaysOnly ? 'ทำการ' : ''} นับถัดจากวันลงนามในใบสั่ง${buyType}</p>
+      <p class="ind">๖. วิธีที่จะ${buyType}และเหตุผล วิธีเฉพาะเจาะจง เนื่องจากมีวงเงินไม่เกิน ๕๐๐,๐๐๐ บาท ตามกฎกระทรวงฯ</p>
+      <p class="ind">๗. หลักเกณฑ์การพิจารณาคัดเลือกข้อเสนอ ใช้เกณฑ์ราคา</p>
+      <p class="ind">๘. ข้อเสนออื่น ๆ เห็นควรแต่งตั้ง${isCommittee ? 'คณะกรรมการตรวจรับพัสดุ' : 'ผู้ตรวจรับพัสดุ'}ตามรายชื่อข้างท้ายนี้</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณา ๑. เห็นชอบในรายงานขอ${buyType}ดังกล่าวข้างต้น ๒. อนุมัติให้แต่งตั้งบุคคลดังต่อไปนี้เป็น${isCommittee ? 'คณะกรรมการตรวจรับพัสดุ' : 'ผู้ตรวจรับพัสดุ'}</p>
+      <table class="plain auto">
+        ${inspList.map((m, idx) => `<tr><td>${toDocDigits(idx + 1)}.</td><td>${m.name}</td><td>ตำแหน่ง ${m.pos}</td><td>${m.role}</td></tr>`).join('')}
+      </table>
+      ${officerHeadDirectorSig(org, reqDate)}
+    `, 'sq');
+    const page2 = wrapSheet(org, `
+      <h2 class="doc">รายละเอียดแนบท้ายรายงานขอ${buyType}</h2>
+      <p class="center">งานจัด${buyType}${cleanT} · เลขที่ ${toDocDigits(reqNo || '-')}</p>
+      ${build7ColAttachTable(items, total)}
+      <div class="sig-row" style="margin-top:16pt;">
+        ${sigCellHtml(org.officerName, org.officerPos, reqDate)}
+        ${sigCellHtml(org.headName, org.headPos, reqDate)}
+      </div>
+    `);
+    return page1 + page2;
+  }
+
+  if (docKey === 'p2_order') {
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">คำสั่ง${org.agency}</h2>
+      <h2 class="doc sm">ที่ ${toDocDigits(proc.appointNo || reqNo || '........../' + fy)}</h2>
+      <p class="center">เรื่อง แต่งตั้งผู้ตรวจรับพัสดุ</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">อาศัยอำนาจตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๖ ข้อ ๗ และข้อ ๘๖ (๑) ประกอบคำสั่งสำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน ที่ ๒๔๙๓/๒๕๖๖ ลงวันที่ ๑๕ พฤศจิกายน พ.ศ. ๒๕๖๖ และที่ ๒๑๕/๒๕๖๗ ลงวันที่ ๒๖ มกราคม พ.ศ. ๒๕๖๗ กฎกระทรวงกำหนดวงเงินการจัดซื้อจัดจ้างฯ พ.ศ. ๒๕๖๐ ข้อ ๕ จึงแต่งตั้งบุคคลดังต่อไปนี้เป็นผู้ตรวจรับพัสดุ งานจัด${buyType} ${proc.title}</p>
+      <table class="plain" style="margin:8pt 0 8pt 2em;width:calc(100% - 2em);">
+        ${inspList.map((m, idx) => `<tr><td style="width:5%;">${toDocDigits(idx + 1)}.</td><td style="width:37%;">${m.name}</td><td style="width:25%;">ตำแหน่ง ${m.pos}</td><td style="width:33%;">${m.role}</td></tr>`).join('')}
+      </table>
+      <p class="ind">ให้ผู้ได้รับการแต่งตั้งปฏิบัติหน้าที่ตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๑๗๕ โดยเคร่งครัด</p>
+      <p class="center" style="margin-top:14pt;">สั่ง ณ วันที่ ${thaiDate(reqDate)}</p>
+      <div class="sig-row"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `);
+  }
+
+  if (docKey === 'p2_quote') {
+    const page1 = wrapSheet(org, `
+      <h2 class="doc lg">ใบเสนอราคา</h2>
+      <p class="right">เลขที่ใบเสนอราคาผู้ขาย ${toDocDigits(reqNo || '................')}</p>
+      <p><strong>เรียน</strong> &nbsp; ${org.directorPos}</p>
+      <p class="ind">๑. ข้าพเจ้า <strong>${v.name}</strong> อยู่บ้านเลขที่ ${toDocDigits(v.address || '-')} เลขประจำตัวผู้เสียภาษี ${toDocDigits(v.taxId || '-')} โทรศัพท์ ${toDocDigits(v.phone || '-')} ข้าพเจ้าได้พิจารณาเงื่อนไขต่าง ๆ และขอเสนอราคาจัด${buyType} ${proc.title} ดังนี้</p>
+      <table class="doc-tbl">
+        <thead>
+          <tr><th style="width:7%;">ที่</th><th style="width:45%;">รายการ</th><th style="width:15%;">จำนวน</th><th style="width:15%;">หน่วย</th><th style="width:18%;">จำนวนเงิน (บาท)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="c">๑</td><td>${proc.title} (รายละเอียดดังแนบ จำนวน ${toDocDigits(nItems)} รายการ)</td><td class="c">๑</td><td class="c">งาน</td><td class="r">${fmtMoney(sub)}</td></tr>
+          <tr><td colspan="4" class="r">ราคาก่อนภาษีมูลค่าเพิ่ม</td><td class="r">${fmtMoney(sub)}</td></tr>
+          <tr><td colspan="4" class="r">ภาษีมูลค่าเพิ่ม ๗%</td><td class="r">${fmtMoney(vat)}</td></tr>
+          <tr><td colspan="4" class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(total)})</strong></td><td class="r"><strong>${fmtMoney(total)}</strong></td></tr>
+        </tbody>
+      </table>
+      <p class="ind">๒. ข้าพเจ้ายืนราคาที่เสนอมานี้เป็นเวลา ${toDocDigits(proc.quoteValidDays || 30)} วัน นับแต่วันที่ยื่นใบเสนอราคา</p>
+      <p class="ind">๓. ข้าพเจ้าพร้อมที่จะส่งมอบพัสดุภายใน ${dur} วัน${proc.workDaysOnly ? 'ทำการ' : ''} นับถัดจากวันลงนามใบสั่ง${buyType}</p>
+      <p class="ind">๔. ประเภทการจัดหา: ( ${buyType !== 'จ้าง' ? '✓' : ' '} ) ซื้อ &nbsp;&nbsp; ( ${buyType === 'จ้าง' ? '✓' : ' '} ) จ้าง</p>
+      <p class="center" style="margin-top:10pt;">เสนอมา ณ วันที่ ${thaiDate(proc.quoteDate || reqDate)}</p>
+      <table class="plain" style="margin-top:14pt;">
+        <tr>
+          <td style="width:50%;text-align:center;">
+            <p class="center">ลงชื่อ .................................................... ผู้ตกลงราคา</p>
+            <p class="center">(${org.officerName})</p><p class="center">${org.officerPos}</p>
+          </td>
+          <td style="width:50%;text-align:center;">
+            <p class="center">ลงชื่อ .................................................... ผู้เสนอราคา</p>
+            <p class="center">(${v.name})</p><p class="center">ประทับตรา (ถ้ามี)</p>
+          </td>
+        </tr>
+      </table>
+    `);
+    const page2 = wrapSheet(org, `
+      <h2 class="doc">รายละเอียดแนบท้ายใบเสนอราคา</h2>
+      <p class="center">โครงการจัด${buyType} ${proc.title} · ผู้เสนอราคา: ${v.name}</p>
+      ${build6ColTable(items, sub, vat, total, true)}
+      <div class="sig-row" style="margin-top:18pt;">
+        ${sigCellHtml(org.officerName, org.officerPos, undefined)}
+        ${sigCellHtml(v.name, 'ผู้เสนอราคา', undefined)}
+      </div>
+    `);
+    return page1 + page2;
+  }
+
+  if (docKey === 'p2_result') {
+    const cleanT = cleanProcTitle(proc.title, buyType);
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, proc.approveNo || reqNo, proc.approveDate || reqDate, `รายงานผลการพิจารณาและขออนุมัติสั่ง${buyType}${cleanT}`, undefined, proc.department)}
+      <p class="ind">ตามที่ได้รับความเห็นชอบรายงานขอ${buyType}${cleanT} โดยวิธีเฉพาะเจาะจง ตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๒๔ และข้อ ๗๙ เจ้าหน้าที่ได้เจรจาตกลงราคากับ ${v.name} เลขประจำตัวผู้เสียภาษี ${toDocDigits(v.taxId || '-')} ซึ่งเสนอราคาเป็นเงินทั้งสิ้น ${fmtMoney(total)} บาท (${thaiBahtText(total)}) รวมภาษีมูลค่าเพิ่มและค่าใช้จ่ายอื่น ๆ ทั้งปวงแล้ว ซึ่งไม่เกินวงเงินงบประมาณและเป็นราคาที่เหมาะสม</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดทราบ และพิจารณา</p>
+      <p class="ind">๑. อนุมัติให้สั่ง${buyType}จาก ${v.name} วงเงิน ${fmtMoney(total)} บาท (${thaiBahtText(total)}) กำหนดเวลาส่งมอบภายใน ${dur} วัน${proc.workDaysOnly ? 'ทำการ' : ''}</p>
+      <p class="ind">๒. ลงนามในประกาศผู้ชนะการเสนอราคาและใบสั่ง${buyType} ดังแนบ</p>
+      ${officerHeadDirectorSig(org, proc.approveDate || reqDate)}
+    `);
+  }
+
+  if (docKey === 'p2_announce') {
+    const cleanT = cleanProcTitle(proc.title, buyType);
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">ประกาศ${org.agency}</h2>
+      <p class="center"><strong>เรื่อง ประกาศผู้ชนะการเสนอราคา จัด${buyType}${cleanT} โดยวิธีเฉพาะเจาะจง</strong></p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">ตามที่ ${org.agency} ได้มีโครงการจัด${buyType}${cleanT} โดยวิธีเฉพาะเจาะจง นั้น การจัด${buyType}${cleanT} จำนวน ${toDocDigits(nItems)} รายการ ผู้ได้รับการคัดเลือก ได้แก่ ${v.name} อยู่บ้านเลขที่ ${toDocDigits(v.address || '-')} เลขประจำตัวผู้เสียภาษี ${toDocDigits(v.taxId || '-')} โทรศัพท์ ${toDocDigits(v.phone || '-')} โดยเสนอราคา เป็นเงินทั้งสิ้น ${fmtMoney(total)} บาท (${thaiBahtText(total)}) รวมภาษีมูลค่าเพิ่มและภาษีอื่น ค่าขนส่ง ค่าจดทะเบียน และค่าใช้จ่ายอื่น ๆ ทั้งปวง</p>
+      <p class="center" style="margin-top:16pt;">ประกาศ ณ วันที่ ${thaiDate(proc.approveDate || reqDate)}</p>
+      <div class="sig-row" style="margin-top:16pt;"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `);
+  }
+
+  if (docKey === 'p2_po') {
+    const poRows = (items || []).map((it, i) => `
+      <tr>
+        <td class="c">${toDocDigits(i + 1)}</td>
+        <td>${it.name || ''}</td>
+        <td class="c">${toDocDigits(it.qty || 0)}</td>
+        <td class="c">${it.unit || ''}</td>
+        <td class="r">${fmtMoney(it.unitPrice || 0)}</td>
+        <td class="r">${fmtMoney(it.total || 0)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="6" class="c">-</td></tr>';
+
+    const page1 = wrapSheet(org, `
+      ${org.garudaPo}
+      <h2 class="doc lg">ใบสั่ง${buyType}</h2>
+      <table class="plain fs" style="margin-bottom:4pt;">
+        <tr>
+          <td style="width:55%;">
+            <strong>ผู้ขาย/ผู้รับจ้าง:</strong> ${v.name}<br>
+            <strong>ที่อยู่:</strong> ${toDocDigits(v.address || '-')}<br>
+            <strong>โทร:</strong> ${toDocDigits(v.phone || '-')} &nbsp; <strong>เลขผู้เสียภาษี:</strong> ${toDocDigits(v.taxId || '-')}
+          </td>
+          <td style="width:45%;">
+            <strong>ใบสั่ง${buyType}เลขที่:</strong> ${toDocDigits(proc.poNo || reqNo || '-')}<br>
+            <strong>วันที่:</strong> ${thaiDate(poDate)}<br>
+            <strong>หน่วยงาน:</strong> ${org.agency}<br>
+            <strong>ที่อยู่:</strong> ${toDocDigits(org.address || '-')}
+          </td>
+        </tr>
+      </table>
+      <p class="ind">ตามที่ผู้ขายได้เสนอราคาไว้ต่อ ${org.agency} ซึ่งได้รับราคาและตกลง${buyType}ตามรายการดังต่อไปนี้</p>
+      <table class="doc-tbl">
+        <thead>
+          <tr>
+            <th style="width:8%;">ลำดับ</th>
+            <th style="width:44.6%;">รายการ</th>
+            <th style="width:8.8%;">จำนวน</th>
+            <th style="width:8%;">หน่วย</th>
+            <th style="width:15.3%;font-size:13pt;">ราคาต่อหน่วย(บาท)<br>(รวม VAT)</th>
+            <th style="width:15.3%;font-size:13pt;">จำนวนเงิน(บาท)</th>
+          </tr>
+        </thead>
+        <tbody>${poRows}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="2" rowspan="3" class="c m"><strong>(${thaiBahtText(total)})</strong></td>
+            <td colspan="3" class="r">รวมเป็นเงิน (ก่อน VAT)</td><td class="r">${fmtMoney(sub)}</td>
+          </tr>
+          <tr><td colspan="3" class="r">ภาษีมูลค่าเพิ่ม ๗%</td><td class="r">${fmtMoney(vat)}</td></tr>
+          <tr><td colspan="3" class="r"><strong>รวมเป็นเงินทั้งสิ้น</strong></td><td class="r"><strong>${fmtMoney(total)}</strong></td></tr>
+        </tfoot>
+      </table>
+      <p><strong>เงื่อนไขการสั่ง${buyType}:</strong></p>
+      <p class="ind2">๑. กำหนดส่งมอบภายใน ${dur} วัน${proc.workDaysOnly ? 'ทำการ' : ''} (ครบกำหนดวันที่ ${thaiDate(proc.dueDate)}) ณ ${org.agency}</p>
+      <p class="ind2">๒. การรับประกันความชำรุดบกพร่อง: ${proc.hasWarranty === 'no' ? 'ไม่มี' : (proc.warrantyText || 'ตามมาตรฐานผู้ผลิตและข้อตกลง')}</p>
+      <p class="ind2">๓. กรณีส่งมอบล่าช้า ผู้ขายยอมเสียค่าปรับเป็นรายวันในอัตราร้อยละ ๐.๒๐ ของราคาพัสดุที่ยังไม่ได้รับมอบ (ระเบียบฯ ข้อ ๑๖๒)</p>
+      <p class="ind2">๔. ผู้ซื้อสงวนสิทธิ์ที่จะไม่รับมอบหากพัสดุไม่ตรงตามรายการหรือคุณลักษณะเฉพาะที่กำหนด</p>
+      <table class="plain fs" style="margin-top:12pt;">
+        <tr>
+          <td style="width:50%;text-align:center;">
+            <p class="center">ลงชื่อ .................................................... ผู้${buyType}</p>
+            <p class="center">(${org.poSignerName})</p><p class="center">${org.poSignerPos}</p>
+            <p class="center">วันที่ ${thaiDate(poDate)}</p>
+          </td>
+          <td style="width:50%;text-align:center;">
+            <p class="center">ลงชื่อ .................................................... ผู้ขาย/ผู้รับจ้าง</p>
+            <p class="center">(${v.name})</p><p class="center">ตำแหน่ง ผู้ขาย</p>
+            <p class="center">วันที่ ${thaiDate(poDate)}</p>
+          </td>
+        </tr>
+      </table>
+    `, 'sq');
+    const page2 = wrapSheet(org, `
+      <h2 class="doc">รายละเอียดแนบท้ายใบสั่ง${buyType}</h2>
+      <p class="center">ใบสั่ง${buyType}เลขที่ ${toDocDigits(proc.poNo || reqNo || '-')} ลงวันที่ ${thaiDate(poDate)} · ${proc.title}</p>
+      ${build6ColTable(items, sub, vat, total, true)}
+      <div class="sig-row" style="margin-top:16pt;">
+        ${sigCellHtml(org.poSignerName, 'ผู้สั่ง' + buyType, poDate)}
+        ${sigCellHtml(v.name, 'ผู้รับใบสั่ง' + buyType, poDate)}
+      </div>
+    `, 'sq');
+    return page1 + page2;
+  }
+
+  if (docKey === 'p2_delivery') {
+    return renderDeliveryNoteHtml(org, {
+      vendor: v,
+      items,
+      title: proc.title || '',
+      deliveryNo: proc.deliveryNo || proc.poNo || '-',
+      deliveryBook: proc.deliveryBook || '-',
+      deliveryDate: delDate,
+      subtotal: sub,
+      vatAmount: vat,
+      grandTotal: total,
+      vatMode: proc.vatMode || (vat > 0 ? 'vat7' : 'none'),
+      hasVat: proc.vatMode ? proc.vatMode !== 'none' : vat > 0,
+      note: ''
+    });
+  }
+
+  if (docKey === 'p2_inspect') {
+    return wrapSheet(org, `
+      <h2 class="doc">ใบตรวจรับพัสดุ</h2>
+      <p class="center" style="font-size:14pt;">ตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๑๗๕</p>
+      <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(proc.inspectDate || delDate)}</p>
+      <p class="ind">ตามใบสั่ง${buyType} เลขที่ ${toDocDigits(proc.poNo || reqNo || '-')} ลงวันที่ ${thaiDate(poDate)} ครบกำหนดส่งมอบวันที่ ${thaiDate(proc.dueDate)} ${org.agency} ได้ตกลง${buyType} ${proc.title} จาก <strong>${v.name}</strong> เป็นเงินทั้งสิ้น ${fmtMoney(total)} บาท (${thaiBahtText(total)}) นั้น</p>
+      <p class="ind">บัดนี้ ผู้ขายได้ส่งมอบพัสดุตามใบส่งของเล่มที่ ${toDocDigits(proc.deliveryBook || '-')} เลขที่ ${toDocDigits(proc.deliveryNo || '-')} ลงวันที่ ${thaiDate(delDate)} แก้ไขเพิ่มเติม (-) ครบถ้วนแล้ว</p>
+      <p class="ind">${isCommittee ? 'คณะกรรมการตรวจรับพัสดุ' : 'ผู้ตรวจรับพัสดุ'}ได้ทำการตรวจรับพัสดุเมื่อวันที่ ${thaiDate(proc.inspectDoneDate || delDate)} ปรากฏว่า <strong>${proc.inspectResult || ('ถูกต้องครบถ้วนตามใบสั่ง' + buyType)}</strong> ${Number(proc.lateDelivery || 0) > 0 ? 'ส่งมอบเกินกำหนด ' + toDocDigits(proc.lateDelivery) + ' วัน' : 'ไม่มีค่าปรับ'} เห็นควรจ่ายเงินให้แก่ผู้ขายเป็นเงินทั้งสิ้น ${fmtMoney(total)} บาท และได้ส่งมอบพัสดุให้เจ้าหน้าที่พัสดุรับไว้เพื่อลงบัญชีแล้ว จึงรายงานผลตามระเบียบฯ ข้อ ๑๗๕ (๔)</p>
+      <table class="plain fs" style="margin:4pt auto 10pt;width:90%;">
+        ${inspList.map((m, idx) => `
+          <tr>
+            <td style="padding-top:${idx === 0 ? '20pt' : '22pt'};text-align:center;white-space:nowrap;">
+              ลงชื่อ .................................................... ${m.role}<br>
+              (${m.name})
+            </td>
+          </tr>
+        `).join('')}
+      </table>
+      <div class="divider"></div>
+      <p><strong>เรียน</strong> &nbsp; ${org.directorPos}</p>
+      <p class="ind">มูลค่าส่วนที่ตรวจรับ ${fmtMoney(total)} บาท (รวมภาษีมูลค่าเพิ่ม ${fmtMoney(vat)} บาทแล้ว) หักค่าปรับ ๐.๐๐ บาท หักภาษี ณ ที่จ่าย ${fmtMoney(wht)} บาท คงจ่ายจริง <strong>${fmtMoney(netPay)} บาท (${thaiBahtText(netPay)})</strong></p>
+      <table class="plain fs" style="margin-top:10pt;">
+        <tr>
+          <td style="width:50%;text-align:center;vertical-align:top;">
+            <p class="center" style="margin-top:18pt;white-space:nowrap;">ลงชื่อ .............................................. ${org.officerPos}</p>
+            <p class="center">(${org.officerName})</p>
+            <p class="center" style="margin-top:22pt;white-space:nowrap;">ลงชื่อ .............................................. ${org.headPos}</p>
+            <p class="center">(${org.headName})</p>
+          </td>
+          <td style="width:50%;text-align:center;vertical-align:top;">
+            <p class="center">☐ ทราบ &nbsp;&nbsp;&nbsp;&nbsp; ☐ อนุมัติ</p>
+            <p class="center" style="margin-top:24pt;white-space:nowrap;">ลงชื่อ ..............................................</p>
+            <p class="center">(${org.directorName})</p>
+            <p class="center">${org.directorPos}</p>
+            <p class="center">วันที่ ${thaiDate(payDate)}</p>
+          </td>
+        </tr>
+      </table>
+    `, 'sq');
+  }
+
+  if (docKey === 'p2_pay') {
+    const modeNote = payVariant === 'finance' ? ' (เจ้าหน้าที่การเงินเสนอ)' : payVariant === 'inspector' ? ' (ผู้ตรวจรับรายงานผล)' : '';
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, proc.payApproveNo || reqNo, payDate, `รายงานผลการตรวจรับพัสดุและขออนุมัติเบิกจ่ายเงิน${modeNote} (${proc.title})`)}
+      <p class="ind">ตามที่ ${org.agency} ได้ดำเนินการ ${buyType !== 'จ้าง' ? '☑' : '☐'} จัดซื้อ ${buyType === 'จ้าง' ? '☑' : '☐'} จัดจ้าง ตาม ${buyType !== 'จ้าง' ? '☑' : '☐'} ใบสั่งซื้อ ${buyType === 'จ้าง' ? '☑' : '☐'} ใบสั่งจ้าง เลขที่ ${toDocDigits(proc.poNo || reqNo || '-')} ลงวันที่ ${thaiDate(poDate)} จาก ${buyType !== 'จ้าง' ? '☑' : '☐'} ผู้ขาย ${buyType === 'จ้าง' ? '☑' : '☐'} ผู้รับจ้าง <strong>${v.name}</strong> นั้น ${isCommittee ? 'คณะกรรมการตรวจรับพัสดุ' : 'ผู้ตรวจรับพัสดุ'}ได้ตรวจรับพัสดุถูกต้องครบถ้วนแล้วเมื่อวันที่ ${thaiDate(proc.inspectDoneDate || delDate)} จึงขออนุมัติเบิกจ่ายเงินจาก${fund} ดังรายละเอียดต่อไปนี้</p>
+      <table class="plain" style="margin:6pt 0 6pt 1.27cm;width:calc(100% - 1.27cm);">
+        <tr><td style="width:24%;">เป็นเงิน</td><td style="width:32%;text-align:right;">${fmtMoney(total)} บาท</td><td style="width:22%;padding-left:16pt;">ค่าปรับ</td><td style="width:22%;text-align:right;">๐.๐๐ บาท</td></tr>
+        <tr><td>หักภาษี ณ ที่จ่าย</td><td style="text-align:right;">${fmtMoney(wht)} บาท</td><td style="padding-left:16pt;"><strong>คงจ่ายจริง</strong></td><td style="text-align:right;"><strong>${fmtMoney(netPay)} บาท</strong></td></tr>
+      </table>
+      <p class="center"><strong>(${thaiBahtText(netPay)})</strong></p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติเบิกจ่ายเงินให้แก่ผู้ขายต่อไป</p>
+      <div class="sig-row">
+        ${sigCellHtml(org.officerName, org.officerPos, payDate)}
+        ${sigCellHtml(org.financeName, org.financePos, payDate)}
+      </div>
+      <div class="sig-row follow" style="margin-top:14pt;">
+        ${sigCellHtml(org.showFinanceHead && org.financeHeadName ? org.financeHeadName : org.headName, org.showFinanceHead && org.financeHeadName ? 'หัวหน้าการเงิน' : org.headPos, payDate)}
+        ${sigCellHtml(org.directorName, org.directorPos, payDate, '<strong>คำสั่ง</strong> &nbsp; ☐ เห็นชอบ &nbsp; ☐ อนุมัติ')}
+      </div>
+    `);
+  }
+
+  if (docKey === 'p2_cover') {
+    return wrapSheet(org, `
+      <h2 class="doc">งบหน้าหลักฐานการจ่ายเงินค่าพัสดุ</h2>
+      <p class="center">${proc.title} (${projLabel})</p>
+      <p class="center">${org.agencyHeader} · ประจำปีงบประมาณ ${fy}</p>
+      <table class="doc-tbl" style="margin-top:10pt;">
+        <thead>
+          <tr>
+            <th style="width:6%;">ที่</th>
+            <th style="width:31%;">รายการ</th>
+            <th style="width:12%;">จำนวนเงิน</th>
+            <th style="width:11%;">ค่าปรับ</th>
+            <th style="width:12%;">ภาษีหัก ณ ที่จ่าย</th>
+            <th style="width:12%;">คงเหลือจ่ายจริง</th>
+            <th style="width:16%;">คู่สัญญา</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="c">๑</td>
+            <td>ค่า${proc.title} (ใบสั่ง${buyType} ${toDocDigits(proc.poNo || reqNo || '-')})</td>
+            <td class="r">${fmtMoney(total)}</td>
+            <td class="r">๐.๐๐</td>
+            <td class="r">${fmtMoney(wht)}</td>
+            <td class="r">${fmtMoney(netPay)}</td>
+            <td>${v.name}</td>
+          </tr>
+          <tr>
+            <td colspan="2" class="r"><strong>รวมทั้งสิ้น</strong></td>
+            <td class="r"><strong>${fmtMoney(total)}</strong></td>
+            <td class="r"><strong>๐.๐๐</strong></td>
+            <td class="r"><strong>${fmtMoney(wht)}</strong></td>
+            <td class="r"><strong>${fmtMoney(netPay)}</strong></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="center" style="margin-top:8pt;"><strong>ตัวอักษร (${thaiBahtText(netPay)})</strong></p>
+      <p style="font-size:13.5pt;margin-top:8pt;"><strong>หมายเหตุ:</strong> จ่ายจากเงิน${fund} · ${v.bankName ? 'โอนเข้า ' + v.bankName + ' เลขที่ ' + toDocDigits(v.bankAccount || '') : 'ชำระตามระเบียบการเบิกจ่ายเงินจากคลัง'}</p>
+      <div class="sig-row" style="margin-top:24pt;">${sigCellHtml(org.directorName, 'ผู้เบิก (' + org.directorPos + ')', payDate)}</div>
+    `);
+  }
+
+  /* ---------- OPTIONAL ADD-ONS (10 ฉบับเสริม — รวมใบเบิกพัสดุ) ---------- */
+  if (docKey === 'opt_requisition') {
+    const reqPerson = (proc.requesterMode === 'custom' && proc.requesterName)
+      ? proc.requesterName
+      : (org.reqRequesterMode === 'blank'
+        ? '................................................'
+        : (proc.requesterName || proc.inspector1 || org.officerName));
+    return wrapSheet(org, `
+      <h2 class="doc lg">ใบเบิกพัสดุ</h2>
+      <table class="plain fs">
+        <tr>
+          <td style="width:64%;white-space:nowrap;"><strong>เรียน</strong> ${org.reqApproverPos}</td>
+          <td style="width:36%;text-align:right;white-space:nowrap;"><strong>เลขที่ใบเบิก</strong> ${toDocDigits(proc.reqMatNo || proc.poNo || '-')}</td>
+        </tr>
+        <tr>
+          <td style="white-space:nowrap;"><strong>ฝ่ายงาน</strong> ${proc.department || 'ฝ่ายบริหารงานทั่วไป'}</td>
+          <td style="text-align:right;white-space:nowrap;"><strong>วันที่</strong> ${thaiDate(proc.reqMatDate || delDate)}</td>
+        </tr>
+      </table>
+      <p class="ind">ข้าพเจ้า ${reqPerson} ขอเบิกพัสดุตามรายการข้างล่างนี้ เพื่อนำไปใช้${reason}</p>
+      ${build6ColTable(items, sub, vat, total, false)}
+      <div class="sig-row" style="margin-top:16pt;">
+        ${sigCellHtml(reqPerson, 'ผู้เบิกพัสดุ', delDate)}
+        ${sigCellHtml(org.officerName, '<span style="white-space:nowrap;">ผู้จ่ายพัสดุ (' + org.officerPos + ')</span>', delDate)}
+      </div>
+      <div class="sig-row follow">
+        <div class="sig-cell" style="width:42%;"></div>
+        ${sigCellHtml(org.reqApproverName, '<span style="white-space:nowrap;">ผู้สั่งจ่าย (' + org.reqApproverPos + ')</span>', delDate, '<strong>คำสั่ง</strong> &nbsp; ☐ อนุญาตให้เบิกจ่ายได้')}
+      </div>
+    `);
+  }
+
+  if (docKey === 'opt_receipt') {
+    return wrapSheet(org, `
+      <h2 class="doc lg">ใบสำคัญรับเงิน</h2>
+      <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(payDate)}</p>
+      <p class="ind">ข้าพเจ้า <strong>${v.name}</strong> อยู่บ้านเลขที่ ${toDocDigits(v.address || '-')} เลขประจำตัวประชาชน/ผู้เสียภาษี ${toDocDigits(v.taxId || '-')} ได้รับเงินจาก ${org.agency} ดังรายการต่อไปนี้</p>
+      <table class="doc-tbl">
+        <thead><tr><th style="width:70%;">รายการ</th><th style="width:30%;">จำนวนเงิน (บาท)</th></tr></thead>
+        <tbody>
+          <tr><td>ค่า${proc.title} ตามใบสั่ง${buyType}เลขที่ ${toDocDigits(proc.poNo || reqNo || '-')}</td><td class="r">${fmtMoney(netPay)}</td></tr>
+          <tr><td class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(netPay)})</strong></td><td class="r"><strong>${fmtMoney(netPay)}</strong></td></tr>
+        </tbody>
+      </table>
+      <div class="sig-row" style="margin-top:24pt;">
+        ${sigCellHtml(v.name, 'ผู้รับเงิน', undefined)}
+        ${sigCellHtml(org.financeName, 'ผู้จ่ายเงิน', undefined)}
+      </div>
+    `);
+  }
+
+  if (docKey === 'opt_wht4235') {
+    return renderWht2PageBundle('procurement', proc);
+  }
+
+  if (docKey === 'opt_wht50tawi') {
+    return renderWht50TawiOnly('procurement', proc);
+  }
+
+  if (docKey === 'opt_coi') {
+    return wrapSheet(org, `
+      <h2 class="doc">คำรับรองการเปิดเผยความขัดแย้งทางผลประโยชน์</h2>
+      <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(reqDate)}</p>
+      <p class="ind">ข้าพเจ้า ${org.officerName} (${org.officerPos}), ${org.headName} (${org.headPos}) และ ${proposer} (ผู้ตรวจรับพัสดุ) ผู้มีหน้าที่เกี่ยวข้องในการจัด${buyType} ${proc.title} ขอให้คำรับรองว่าไม่มีส่วนได้เสียหรือความขัดแย้งทางผลประโยชน์ใด ๆ กับ ${v.name} ตามพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐</p>
+      <div class="sig-row" style="margin-top:20pt;">
+        ${sigCellHtml(org.officerName, org.officerPos, undefined)}
+        ${sigCellHtml(org.headName, org.headPos, undefined)}
+        ${sigCellHtml(proposer, 'ผู้ตรวจรับพัสดุ', undefined)}
+      </div>
+    `);
+  }
+
+  // Remaining add-on memos (ต่อรองราคา / สรุปขั้นตอน / ส่งเอกสาร / ส่งมอบ / ทราบผลฯ)
+  const docMeta = PROC_DOCS.find(d => d.key === docKey) || { title: docKey };
+  return wrapSheet(org, `
+    ${memoHeaderHtml(org, reqNo, payDate || reqDate, `${docMeta.title} — ${proc.title}`)}
+    <p class="ind">ตามที่ ${org.agency} ดำเนินการจัด${buyType} <strong>${proc.title}</strong> จาก <strong>${v.name}</strong> ตามใบสั่ง${buyType}เลขที่ ${toDocDigits(proc.poNo || reqNo || '-')} วงเงิน <strong>${fmtMoney(total)} บาท (${thaiBahtText(total)})</strong> นั้น ขอรายงาน/ส่งเอกสารประกอบการดำเนินการตามรายละเอียดดังต่อไปนี้</p>
+    ${build6ColTable(items, sub, vat, total, true)}
+    ${officerHeadDirectorSig(org, payDate || reqDate)}
+  `);
+}
+
+</script>
+<script>
+/* ===== W804 Document Renderer (Standalone Forms + Delivery PDF + WHT 2-Page) ===== */
+function renderW804DocHtml(rec, docKey) {
+  if (docKey === 'w804_delivery') return renderDeliveryForModule('w804', rec);
+  if (docKey === 'w804_wht') return renderWht2PageBundle('w804', rec);
+  const org = getOrgMeta();
+  const v = getVendorObj(rec);
+  let items = [];
+  try { items = JSON.parse(rec.itemsJson || '[]'); } catch (e) {}
+  const total = Number(rec.grandTotal || 0);
+  const sub = Number(rec.subtotal || total);
+  const vat = Number(rec.vatAmount || 0);
+  const dt = rec.reqDate || rec.projDate || '';
+  const no = rec.reqNo || rec.projNo || '';
+  const buyer = rec.borrowerName || org.officerName;
+  const planSuffix = rec.planName ? ` ตามแผนงาน/โครงการ ${rec.planName}` : '';
+
+  if (docKey === 'w804_order') {
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">คำสั่ง${org.agency}</h2>
+      <h2 class="doc sm">ที่ ${toDocDigits(no || '........../' + toDocDigits(rec.fiscalYear || '2570'))}</h2>
+      <p class="center">เรื่อง แต่งตั้งผู้จัดทำร่างขอบเขตของงาน</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">ด้วย ${org.agency} จะดำเนินการจัดซื้อ ${rec.title}${planSuffix} วงเงินไม่เกิน ๕๐,๐๐๐ บาท ตามหนังสือคณะกรรมการวินิจฉัยปัญหาการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ ด่วนที่สุด ที่ กค (กวจ) ๐๔๐๕.๒/ว ๘๐๔ ลงวันที่ ๑๒ พฤศจิกายน ๒๕๖๘ เรื่อง แนวทางปฏิบัติสำหรับการจัดซื้อ วงเงินไม่เกิน ๕๐,๐๐๐ บาท</p>
+      <p class="ind">อาศัยอำนาจตามมาตรา ๖๑ มาตรา ๑๐๐ พ.ร.บ.การจัดซื้อจัดจ้างฯ พ.ศ. ๒๕๖๐ และข้อ ๒๑ ข้อ ๒๕ แห่งระเบียบกระทรวงการคลังฯ พ.ศ. ๒๕๖๐ ประกอบคำสั่ง สพฐ. ที่ ๒๔๙๓/๒๕๖๖ และที่ ๒๑๕/๒๕๖๗ จึงแต่งตั้ง <strong>${buyer}</strong> เป็นผู้จัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะซื้อ</p>
+      <p class="center" style="margin-top:14pt;">สั่ง ณ วันที่ ${thaiDate(dt)}</p>
+      <div class="sig-row"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `);
+  }
+
+  if (docKey === 'w804_tor') {
+    return wrapSheet(org, `
+      <h2 class="doc">ร่างขอบเขตของงาน (TOR) — การจัดซื้อตามหนังสือ ว ๘๐๔</h2>
+      <p class="center">${rec.title} · ${org.agency}</p>
+      <p class="ind"><strong>๑. ข้อมูลเกี่ยวกับงาน:</strong> งานจัดซื้อ ${rec.title} วงเงินที่จะซื้อ ${fmtMoney(total)} บาท ราคากลาง ${fmtMoney(total)} บาท</p>
+      <p class="ind"><strong>๒. คุณสมบัติผู้ขาย:</strong> (๑) เป็นผู้มีอาชีพขายพัสดุที่จัดซื้อ (๒) มีการประกาศราคาสินค้าเผยแพร่เป็นการทั่วไป (๓) สามารถออกใบเสร็จรับเงินหรือใบกำกับภาษีที่ถูกต้องตามกฎหมายได้</p>
+      <p class="ind"><strong>๓. รายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะซื้อ:</strong></p>
+      ${build6ColTable(items, sub, vat, total, false)}
+      <p class="ind"><strong>๔. การตรวจรับและการจ่ายเงิน:</strong> ดำเนินการตรวจรับและจ่ายเงินตามหนังสือ ว ๘๐๔ ลงวันที่ ๑๒ พฤศจิกายน ๒๕๖๘</p>
+      <div class="sig-row" style="margin-top:16pt;">${sigCellHtml(buyer, 'ผู้จัดทำขอบเขตของงาน', dt)}</div>
+    `);
+  }
+
+  if (docKey === 'w804_req') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, dt, `รายงานขอซื้อพัสดุ วงเงินไม่เกิน ๕๐,๐๐๐ บาท (${rec.title})`)}
+      <p class="ind">ตามหนังสือคณะกรรมการวินิจฉัยปัญหาการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ ด่วนที่สุด ที่ กค (กวจ) ๐๔๐๕.๒/ว ๘๐๔ ลงวันที่ ๑๒ พฤศจิกายน ๒๕๖๘ ซึ่งยกเว้นการปฏิบัติตามระเบียบกระทรวงการคลังฯ พ.ศ. ๒๕๖๐ ข้อ ๒๒ วรรคหนึ่ง ข้อ ๗๙ วรรคหนึ่ง และข้อ ๑๗๕ (๑) จึงขอรายงานขอซื้อดังนี้</p>
+      <p class="ind">๑. <strong>รายละเอียดคุณลักษณะเฉพาะของพัสดุหรือขอบเขตของงาน (ระเบียบฯ ข้อ ๒๑ วรรคหนึ่ง):</strong> ${rec.title} (ตามเอกสารแนบ)</p>
+      <p class="ind">๒. <strong>วงเงินงบประมาณหรือวงเงินประมาณที่จะซื้อ:</strong> ${fmtMoney(total)} บาท (${thaiBahtText(total)}) จาก${rec.fundType || 'งบอุดหนุน'}${planSuffix}</p>
+      <p class="ind">๓. <strong>ราคากลางของพัสดุที่จะซื้อ:</strong> ใช้เงินงบประมาณตามข้อ ๒ เป็นราคากลาง (${fmtMoney(total)} บาท)</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติและมอบหมายให้ <strong>${buyer}</strong> เป็นผู้ดำเนินการจัดซื้อและตรวจรับพัสดุตามข้อ ๒.๓.๒ ของหนังสือ ว ๘๐๔</p>
+      ${officerHeadDirectorSig(org, dt)}
+    `);
+  }
+
+  if (docKey === 'w804_summary') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, rec.summaryNo || no, rec.summaryDate || rec.receiptDate || dt, `รายงานสรุปผลการจัดซื้อ ตามหนังสือ ว ๘๐๔ (${rec.title})`)}
+      <p class="ind">ตามที่ได้รับอนุมัติให้ดำเนินการจัดซื้อ ${rec.title} ตามหนังสือ ว ๘๐๔ นั้น บัดนี้ได้ดำเนินการจัดซื้อเสร็จสิ้นแล้ว จึงขอรายงานสรุปผลการจัดซื้อภายใน ๕ วันทำการนับถัดจากวันที่ได้ดำเนินการจัดซื้อ ดังรายละเอียดต่อไปนี้</p>
+      <table class="doc-tbl">
+        <thead><tr><th style="width:7%;">ที่</th><th style="width:33%;">รายการที่จัดซื้อ</th><th style="width:10%;">จำนวน</th><th style="width:32%;">ชื่อผู้ประกอบการ (พร้อมเลขผู้เสียภาษี)</th><th style="width:18%;">จำนวนเงิน (บาท)</th></tr></thead>
+        <tbody>
+          <tr><td class="c">๑</td><td>${rec.title}</td><td class="c">${toDocDigits(items.length || 1)} รายการ</td><td>${v.name}<br><small>เลขผู้เสียภาษี: ${toDocDigits(v.taxId || '-')}</small></td><td class="r">${fmtMoney(total)}</td></tr>
+          <tr><td colspan="4" class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(total)})</strong></td><td class="r"><strong>${fmtMoney(total)}</strong></td></tr>
+        </tbody>
+      </table>
+      <p class="ind">ทั้งนี้ ผู้ได้รับมอบหมายได้ตรวจสอบความถูกต้องครบถ้วนและลงนามรับรองไว้ในหลักฐานการจ่ายเงิน (${rec.evidenceType || 'ใบเสร็จรับเงิน'} เลขที่ ${toDocDigits(rec.receiptNo || '-')}) ตามข้อ ๓ ของหนังสือ ว ๘๐๔ เรียบร้อยแล้ว</p>
+      <div class="sig-row">
+        ${sigCellHtml(buyer, 'ผู้ได้รับมอบหมายให้จัดซื้อ', rec.summaryDate || dt)}
+        ${sigCellHtml(org.headName, org.headPos, rec.summaryDate || dt)}
+      </div>
+      <div class="sig-row follow">
+        <div class="sig-cell"></div>
+        ${sigCellHtml(org.directorName, org.directorPos, rec.summaryDate || dt, '<strong>คำสั่ง</strong> &nbsp; ☐ ทราบ &nbsp; ☐ เห็นชอบ')}
+      </div>
+    `);
+  }
+
+  if (docKey === 'w804_cert') {
+    return wrapSheet(org, `
+      <h2 class="doc">ใบรับรองการรับมอบพัสดุ (ว ๘๐๔)</h2>
+      <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(rec.receiptDate || dt)}</p>
+      <p class="ind">ข้าพเจ้า <strong>${buyer}</strong> ผู้ได้รับมอบหมายให้ดำเนินการจัดซื้อตามหนังสือ ว ๘๐๔ ขอรับรองว่าได้ดำเนินการจัดซื้อและตรวจรับพัสดุเรื่อง <strong>${rec.title}</strong> จาก <strong>${v.name}</strong> ตาม${rec.evidenceType || 'ใบเสร็จรับเงิน'} เลขที่ ${toDocDigits(rec.receiptNo || '-')} ลงวันที่ ${thaiDate(rec.receiptDate || dt)} จำนวนเงิน <strong>${fmtMoney(total)} บาท (${thaiBahtText(total)})</strong> ถูกต้องครบถ้วนตามรายละเอียดคุณลักษณะเฉพาะและได้ส่งมอบให้เจ้าหน้าที่พัสดุลงบัญชีแล้ว</p>
+      ${build6ColTable(items, sub, vat, total, false)}
+      <div class="sig-row" style="margin-top:18pt;">
+        ${sigCellHtml(buyer, 'ผู้จัดซื้อและตรวจรับพัสดุ', rec.receiptDate || dt)}
+        ${sigCellHtml(org.officerName, 'เจ้าหน้าที่พัสดุผู้รับมอบ', rec.receiptDate || dt)}
+      </div>
+    `);
+  }
+
+  // w804_loan & w804_receipt (loan / payment evidence)
+  return wrapSheet(org, `
+    ${memoHeaderHtml(org, rec.loanNo || no, rec.loanDate || dt, docKey === 'w804_loan' ? `ขออนุมัติยืมเงินเพื่อจัดซื้อตามหนังสือ ว ๘๐๔ (${rec.title})` : `ใบสำคัญรับเงิน / หลักฐานการจ่ายเงิน ว ๘๐๔ (${rec.title})`)}
+    <p class="ind">ผู้ยืม/ผู้รับผิดชอบ: <strong>${buyer}</strong> · สัญญายืมเงินเลขที่ ${toDocDigits(rec.loanContractNo || rec.loanNo || '-')} · ครบกำหนดส่งใช้ ${thaiDate(rec.loanDueDate)} · วงเงิน <strong>${fmtMoney(total)} บาท (${thaiBahtText(total)})</strong> ผู้ขาย ${v.name}</p>
+    ${build6ColTable(items, sub, vat, total, false)}
+    <div class="sig-row" style="margin-top:18pt;">
+      ${sigCellHtml(buyer, 'ผู้ยืมเงิน / ผู้รับผิดชอบ', dt)}
+      ${sigCellHtml(org.directorName, org.directorPos, dt, '<strong>คำสั่ง</strong> &nbsp; ☐ อนุมัติ')}
+    </div>
+  `);
+}
+
+/* ===== W119 Standalone Document Renderer (5 Official Saraban Forms) ===== */
+function renderW119DocHtml(rec, docKey) {
+  const key = docKey || 'w119_req';
+  if (key === 'w119_delivery') return renderDeliveryForModule('w119', rec);
+  if (key === 'w119_wht') return renderWht2PageBundle('w119', rec);
+
+  const org = getOrgMeta();
+  const v = getVendorObj(rec);
+  let items = [];
+  try { items = JSON.parse(rec.itemsJson || '[]'); } catch (e) {}
+  const total = Number(rec.grandTotal || 0);
+  const sub = Number(rec.subtotal || total);
+  const vat = Number(rec.vatAmount || Math.max(0, total - sub));
+  const whtPayload = normalizeWhtPayload('w119', rec);
+  const wht = whtPayload.whtAmount;
+  const netPay = Math.max(0, total - wht);
+  const dt = rec.docDate || '';
+  const no = rec.docNo || '';
+  const dept = rec.department || 'ฝ่ายบริหารงานทั่วไป';
+  const tblType = rec.tableType || 'ตารางที่ ๑ ค่าใช้จ่ายในการบริหารงาน';
+  const clause = toDocDigits(rec.clauseNo || '๑');
+  const payMethod = rec.payMethod || 'จ่ายตรง';
+  const reason = (rec.reason || rec.note || 'ใช้ในการดำเนินงานและบริหารจัดการสถานศึกษา').replace(/^เพื่อ\s*/, '');
+  const cleanT = cleanProcTitle(rec.title, 'ซื้อ');
+  const planSuffix = rec.planName ? ` (${rec.planName})` : '';
+
+  if (key === 'w119_req') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, dt, `ขอความเห็นชอบเบิกจ่ายค่าใช้จ่ายในการบริหารงาน ตามหนังสือ ว.๑๑๙ (${cleanT})`, undefined, dept)}
+      <p class="ind">ด้วย ${dept} ${org.agency} มีความจำเป็นต้องใช้จ่ายเงินเพื่อ${reason}${planSuffix} ซึ่งเป็นค่าใช้จ่ายในการบริหารงานตามหนังสือกระทรวงการคลัง ด่วนที่สุด ที่ กค ๐๔๐๕.๔/ว ๑๑๙ ลงวันที่ ๗ มีนาคม ๒๕๖๑ (${tblType} ข้อ ${clause}) ซึ่งไม่ถือเป็นการจัดซื้อจัดจ้างตามพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐</p>
+      <p class="ind">ในการนี้ จึงขอความเห็นชอบเบิกจ่ายค่า${cleanT} จาก ${v.name} โดยวิธี${payMethod} เป็นเงินทั้งสิ้น ${fmtMoney(total)} บาท (${thaiBahtText(total)}) ดังรายละเอียดต่อไปนี้</p>
+      ${build6ColTable(items.length ? items : [{ name: rec.title, qty: 1, unit: 'งาน', unitPrice: sub, total: sub }], sub, vat, total, vat > 0)}
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาให้ความเห็นชอบและอนุมัติ</p>
+      ${officerHeadDirectorSig(org, dt)}
+    `, 'sq');
+  }
+
+  if (key === 'w119_pay') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, dt, `ขออนุมัติเบิกจ่ายเงินค่าใช้จ่ายในการบริหารงาน ว.๑๑๙ (${cleanT})`, undefined, dept)}
+      <p class="ind">ตามที่ได้รับความเห็นชอบให้ดำเนินการเบิกจ่ายค่า${cleanT} ตามหนังสือกระทรวงการคลัง ที่ กค ๐๔๐๕.๔/ว ๑๑๙ (${tblType} ข้อ ${clause}) จาก ${v.name} นั้น บัดนี้ได้ดำเนินการเสร็จสิ้นและได้รับหลักฐานการจ่ายเงินถูกต้องครบถ้วนแล้ว จึงขออนุมัติเบิกจ่ายเงินโดยวิธี${payMethod} ดังรายละเอียดต่อไปนี้</p>
+      <table class="plain" style="margin:6pt 0 6pt 2.5cm;width:calc(100% - 2.5cm);">
+        <tr><td style="width:26%;">จำนวนเงินรวม</td><td style="width:28%;text-align:right;">${fmtMoney(total)} บาท</td><td style="width:24%;padding-left:14pt;">ภาษีมูลค่าเพิ่ม</td><td style="width:22%;text-align:right;">${fmtMoney(vat)} บาท</td></tr>
+        <tr><td>หักภาษี ณ ที่จ่าย</td><td style="text-align:right;">${fmtMoney(wht)} บาท</td><td style="padding-left:14pt;"><strong>คงจ่ายจริง</strong></td><td style="text-align:right;"><strong>${fmtMoney(netPay)} บาท</strong></td></tr>
+      </table>
+      <p class="center">(${thaiBahtText(netPay)})</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติเบิกจ่ายเงินให้แก่ผู้รับเงินต่อไป</p>
+      <div class="sig-row">
+        ${sigCellHtml(org.officerName, org.officerPos, dt)}
+        ${sigCellHtml(org.financeName, org.financePos, dt)}
+      </div>
+      <div class="sig-row follow">
+        ${sigCellHtml(org.headName, org.headPos, dt)}
+        ${sigCellHtml(org.directorName, org.directorPos, dt, '☐ เห็นชอบ &nbsp;&nbsp; ☐ อนุมัติ')}
+      </div>
+    `);
+  }
+
+  // w119_receipt — ใบสำคัญรับเงิน (ว.119)
+  return wrapSheet(org, `
+    <h2 class="doc lg">ใบสำคัญรับเงิน</h2>
+    <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(dt)}</p>
+    <p class="ind">ข้าพเจ้า ${v.name} อยู่บ้านเลขที่ ${toDocDigits(v.address || '-')} เลขประจำตัวประชาชน/ผู้เสียภาษี ${toDocDigits(v.taxId || '-')} ได้รับเงินจาก ${org.agency} ดังรายการต่อไปนี้</p>
+    <table class="doc-tbl">
+      <thead><tr><th style="width:8%;">ที่</th><th style="width:66%;">รายการ</th><th style="width:26%;">จำนวนเงิน (บาท)</th></tr></thead>
+      <tbody>
+        <tr><td class="c">๑</td><td>ค่า${cleanT} (ตามหนังสือ ว.๑๑๙ ${tblType} ข้อ ${clause} เลขที่ ${toDocDigits(no || '-')})</td><td class="r">${fmtMoney(netPay)}</td></tr>
+        <tr><td colspan="2" class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(netPay)})</strong></td><td class="r"><strong>${fmtMoney(netPay)}</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="sig-row" style="margin-top:24pt;">
+      ${sigCellHtml(v.name, 'ผู้รับเงิน', undefined)}
+      ${sigCellHtml(org.financeName, 'ผู้จ่ายเงิน', undefined)}
+    </div>
+  `);
+}
+
+</script>
+<script>
+/* ===== PersonHire (ว 727) Standalone Document Renderer (9 Official Saraban Forms) ===== */
+function renderPersonHireDocHtml(rec, docKey, instMeta) {
+  // รองรับการเรียกแบบเดิม ('start' / 'installment') และแบบแยกฉบับ standalone (ph_req..ph_wht)
+  if (docKey === 'start') {
+    return PERSONHIRE_DOCS.filter(d => d.group === 'start').map(d => renderPersonHireDocHtml(rec, d.key, instMeta)).join('');
+  }
+  if (docKey === 'installment') {
+    return PERSONHIRE_DOCS.filter(d => d.group === 'inst').map(d => renderPersonHireDocHtml(rec, d.key, instMeta)).join('');
+  }
+  const key = docKey || 'ph_req';
+  if (key === 'ph_wht') return renderWht2PageBundle('personhire', rec);
+
+  const org = getOrgMeta();
+  const dt = rec.contractDate || rec.reqDate || '';
+  const no = rec.contractNo || rec.reqNo || '';
+  const dept = rec.department || 'ฝ่ายบริหารงานทั่วไป';
+  const person = rec.personName || '........................................';
+  const pid = toDocDigits(rec.personTaxId || '-');
+  const paddr = toDocDigits(rec.personAddress || '-');
+  const pphone = toDocDigits(rec.personPhone || '-');
+  const months = Number(rec.totalMonths || 1);
+  const rate = Number(rec.monthlyRate || rec.totalAmount || 0);
+  const totalAmt = Number(rec.totalAmount || (rate * months));
+  const torText = rec.torText || 'ปฏิบัติงานตามภารกิจและหน้าที่ที่สถานศึกษามอบหมายอย่างเคร่งครัด';
+  const inspector = rec.note && rec.note.indexOf('ผู้ตรวจรับ:') === 0 ? rec.note.replace('ผู้ตรวจรับ:', '').trim() : (rec.inspector1 || org.officerName);
+  const inst = instMeta || {};
+  const instNo = toDocDigits(inst.no || 1);
+  const instMonth = inst.monthLabel || (dt ? THAI_MONTHS[Number(String(dt).split('-')[1] || 1) - 1] + ' ' + toDocDigits(Number(String(dt).split('-')[0]) < 2400 ? Number(String(dt).split('-')[0]) + 543 : String(dt).split('-')[0]) : 'ประจำเดือน');
+  const instDate = inst.date || dt;
+  const instAmt = Number(inst.amount || rate);
+  const whtInst = totalAmt >= 10000 ? Number((instAmt * 0.01).toFixed(2)) : 0;
+  const netInst = Math.max(0, instAmt - whtInst);
+  const cleanT = cleanProcTitle(rec.title, 'จ้าง');
+  const planSuffix = rec.planName ? ` ตามแผนงาน/โครงการ ${rec.planName}` : '';
+
+  if (key === 'ph_req') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, rec.reqNo || no, rec.reqDate || dt, `รายงานขอจ้างเหมาบริการบุคคล ตำแหน่ง${cleanT} (ว ๗๒๗)`, undefined, dept)}
+      <p class="ind">ด้วย ${org.agency} มีความประสงค์จะจ้างเหมาบริการบุคคลธรรมดาเพื่อปฏิบัติงานตำแหน่ง${cleanT}${planSuffix} โดยวิธีเฉพาะเจาะจง ตามพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ มาตรา ๕๖ วรรคหนึ่ง (๒) (ข) ระเบียบกระทรวงการคลังฯ พ.ศ. ๒๕๖๐ ข้อ ๒๒ ข้อ ๗๙ และหนังสือคณะกรรมการวินิจฉัยปัญหาการจัดซื้อจัดจ้างฯ ด่วนที่สุด ที่ กค (กวจ) ๐๔๐๕.๒/ว ๗๒๗ ลงวันที่ ๒๙ พฤศจิกายน ๒๕๖๗ จึงขอรายงานรายละเอียดดังนี้</p>
+      <p class="ind">๑. เหตุผลความจำเป็น เพื่อสนับสนุนการปฏิบัติงานใน${org.agency} ให้เกิดประสิทธิภาพและคล่องตัว</p>
+      <p class="ind">๒. ขอบเขตของงาน ปฏิบัติงานตำแหน่ง${cleanT} (${torText})</p>
+      <p class="ind">๓. ระยะเวลาการจ้าง ตั้งแต่วันที่ ${thaiDate(rec.startDate)} ถึงวันที่ ${thaiDate(rec.endDate)} รวม ${toDocDigits(months)} เดือน</p>
+      <p class="ind">๔. วงเงินงบประมาณและราคากลาง อัตราเดือนละ ${fmtMoney(rate)} บาท รวมเป็นเงินทั้งสิ้น ${fmtMoney(totalAmt)} บาท (${thaiBahtText(totalAmt)})</p>
+      <p class="ind">๕. วิธีที่จะจ้างและเหตุผล วิธีเฉพาะเจาะจง เนื่องจากมีวงเงินไม่เกิน ๕๐๐,๐๐๐ บาท และจ้างบุคคลธรรมดาผู้มีความรู้ความสามารถเหมาะสม คือ ${person}</p>
+      <p class="ind">๖. ข้อเสนออื่น ๆ เห็นควรแต่งตั้ง ${inspector} เป็นผู้ตรวจรับพัสดุ</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาให้ความเห็นชอบรายงานขอจ้างและอนุมัติแต่งตั้งผู้ตรวจรับพัสดุ</p>
+      ${officerHeadDirectorSig(org, rec.reqDate || dt)}
+    `, 'sq');
+  }
+
+  if (key === 'ph_tor') {
+    return wrapSheet(org, `
+      <h2 class="doc">ขอบเขตของงาน (Term of Reference : TOR)</h2>
+      <p class="center">งานจ้างเหมาบริการบุคคล ตำแหน่ง${cleanT} · ${org.agency}</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">๑. ความเป็นมาและวัตถุประสงค์ ${org.agency} มีความประสงค์จะจ้างเหมาบริการบุคคลธรรมดา ตำแหน่ง${cleanT} เพื่อสนับสนุนการบริหารงานและการจัดการเรียนการสอน</p>
+      <p class="ind">๒. คุณสมบัติของผู้รับจ้าง มีสัญชาติไทย อายุไม่ต่ำกว่า ๑๘ ปีบริบูรณ์ มีสุขภาพแข็งแรง ไม่เป็นโรคต้องห้าม และมีความรู้ความสามารถเหมาะสมกับงานที่จ้าง</p>
+      <p class="ind">๓. ขอบเขตหน้าที่ความรับผิดชอบ ${torText}</p>
+      <p class="ind">๔. ระยะเวลาการจ้าง ตั้งแต่วันที่ ${thaiDate(rec.startDate)} ถึงวันที่ ${thaiDate(rec.endDate)} รวมระยะเวลา ${toDocDigits(months)} เดือน</p>
+      <p class="ind">๕. อัตราค่าจ้างและการจ่ายเงิน อัตราเดือนละ ${fmtMoney(rate)} บาท รวมเป็นเงินทั้งสิ้น ${fmtMoney(totalAmt)} บาท (${thaiBahtText(totalAmt)}) แบ่งจ่ายเป็นรายเดือนเมื่อผู้ตรวจรับพัสดุตรวจรับงานถูกต้องครบถ้วนแล้ว</p>
+      <p class="ind">๖. อัตราค่าปรับ กรณีผู้รับจ้างไม่มาปฏิบัติงานหรือปฏิบัติงานไม่ครบถ้วน ให้หักค่าจ้างตามสัดส่วนและคิดค่าปรับตามเงื่อนไขสัญญาจ้างเหมาบริการ</p>
+      <div class="sig-row" style="margin-top:22pt;">
+        ${sigCellHtml(org.officerName, org.officerPos, rec.reqDate || dt)}
+        ${sigCellHtml(org.directorName, org.directorPos, rec.reqDate || dt, '☐ เห็นชอบ')}
+      </div>
+    `);
+  }
+
+  if (key === 'ph_order') {
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">คำสั่ง${org.agency}</h2>
+      <h2 class="doc sm">ที่ ${toDocDigits(rec.appointNo || no || '........../' + toDocDigits(rec.fiscalYear || '2570'))}</h2>
+      <p class="center">เรื่อง แต่งตั้งผู้ตรวจรับพัสดุ งานจ้างเหมาบริการบุคคล</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">ด้วย ${org.agency} มีความประสงค์จะดำเนินการจ้างเหมาบริการบุคคล ตำแหน่ง${cleanT} จาก ${person} ระยะเวลาตั้งแต่ ${thaiDate(rec.startDate)} ถึง ${thaiDate(rec.endDate)} วงเงินรวม ${fmtMoney(totalAmt)} บาท (${thaiBahtText(totalAmt)})</p>
+      <p class="ind">อาศัยอำนาจตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๒๕ (๕) และข้อ ๑๗๕ จึงแต่งตั้ง ${inspector} เป็นผู้ตรวจรับพัสดุ ให้มีหน้าที่ตรวจรับงานจ้างเหมาบริการรายงวดให้เป็นไปตามขอบเขตของงานและสัญญาจ้างโดยเคร่งครัด</p>
+      <p class="center" style="margin-top:16pt;">สั่ง ณ วันที่ ${thaiDate(rec.appointDate || dt)}</p>
+      <div class="sig-row" style="margin-top:14pt;"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `);
+  }
+
+  if (key === 'ph_contract') {
+    const p1 = wrapSheet(org, `
+      <h2 class="doc lg">สัญญาจ้างเหมาบริการบุคคล</h2>
+      <p class="right">สัญญาเลขที่ ${toDocDigits(no || '........../' + toDocDigits(rec.fiscalYear || '2570'))}</p>
+      <p class="ind">สัญญาฉบับนี้ทำขึ้น ณ ${org.agency} ${toDocDigits(org.address || '')} เมื่อวันที่ ${thaiDate(dt)} ระหว่าง ${org.agency} โดย ${org.directorName} ตำแหน่ง ${org.directorPos} ซึ่งต่อไปในสัญญานี้เรียกว่า "ผู้ว่าจ้าง" ฝ่ายหนึ่ง กับ ${person} เลขประจำตัวประชาชน ${pid} อยู่บ้านเลขที่ ${paddr} โทรศัพท์ ${pphone} ซึ่งต่อไปในสัญญานี้เรียกว่า "ผู้รับจ้าง" อีกฝ่ายหนึ่ง ทั้งสองฝ่ายได้ตกลงทำสัญญากันดังมีข้อความต่อไปนี้</p>
+      <p class="ind">ข้อ ๑. ข้อตกลงจ้าง ผู้ว่าจ้างตกลงจ้างและผู้รับจ้างตกลงรับจ้างทำงานตำแหน่ง${cleanT} ณ ${org.agency} โดยมีขอบเขตงานดังนี้ ${torText}</p>
+      <p class="ind">ข้อ ๒. ระยะเวลาการจ้าง กำหนดระยะเวลาจ้างตั้งแต่วันที่ ${thaiDate(rec.startDate)} ถึงวันที่ ${thaiDate(rec.endDate)} รวมระยะเวลา ${toDocDigits(months)} เดือน</p>
+      <p class="ind">ข้อ ๓. ค่าจ้างและการจ่ายเงิน ผู้ว่าจ้างตกลงจ่ายค่าจ้างให้แก่ผู้รับจ้างในอัตราเดือนละ ${fmtMoney(rate)} บาท รวมเป็นเงินตลอดสัญญา ${fmtMoney(totalAmt)} บาท (${thaiBahtText(totalAmt)}) โดยจ่ายเป็นรายเดือนเมื่อผู้รับจ้างส่งมอบงานและผู้ตรวจรับพัสดุได้ตรวจรับงานถูกต้องครบถ้วนแล้ว</p>
+      <p class="ind">ข้อ ๔. การส่งมอบงานและค่าปรับ ผู้รับจ้างต้องปฏิบัติงานด้วยความเรียบร้อยและส่งมอบรายงานผลการปฏิบัติงานทุกสิ้นเดือน หากผู้รับจ้างไม่มาปฏิบัติงานหรือทำงานบกพร่อง ผู้ว่าจ้างมีสิทธิหักค่าจ้างตามสัดส่วนและปรับเป็นรายวันตามระเบียบฯ</p>
+      <p class="ind">ข้อ ๕. นิติสัมพันธ์ การจ้างตามสัญญานี้เป็นการจ้างทำของ ไม่ถือเป็นลูกจ้างของทางราชการ และไม่มีสิทธิเรียกร้องสวัสดิการอื่นใดนอกจากค่าจ้างตามสัญญานี้</p>
+      <p class="ind">สัญญานี้ทำขึ้นเป็นสองฉบับ มีข้อความถูกต้องตรงกัน คู่สัญญาได้อ่านและเข้าใจข้อความโดยละเอียดตลอดแล้ว จึงได้ลงลายมือชื่อไว้เป็นสำคัญต่อหน้าพยาน</p>
+      <div class="sig-row" style="margin-top:12pt;">
+        ${sigCellHtml(org.directorName, 'ผู้ว่าจ้าง', undefined)}
+        ${sigCellHtml(person, 'ผู้รับจ้าง', undefined)}
+      </div>
+      <div class="sig-row follow">
+        ${sigCellHtml(org.officerName, 'พยาน', undefined)}
+        ${sigCellHtml(org.headName, 'พยาน', undefined)}
+      </div>
+    `, 'sq');
+    return p1;
+  }
+
+  if (key === 'ph_deliver') {
+    return wrapSheet(org, `
+      <h2 class="doc">ใบส่งมอบงานจ้างเหมาบริการบุคคล</h2>
+      <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(instDate)}</p>
+      <p class="memo-to">เรียน &nbsp;&nbsp;${org.directorPos}</p>
+      <p class="ind">ตามสัญญาจ้างเหมาบริการบุคคล เลขที่ ${toDocDigits(no || '-')} ลงวันที่ ${thaiDate(dt)} ซึ่ง ${org.agency} ได้ตกลงจ้างข้าพเจ้า ${person} ปฏิบัติงานตำแหน่ง${cleanT} ในอัตราเดือนละ ${fmtMoney(rate)} บาท นั้น</p>
+      <p class="ind">บัดนี้ ข้าพเจ้าได้ปฏิบัติงานจ้างเหมาบริการประจำงวดที่ ${instNo} (${instMonth}) ตามขอบเขตของงาน (${torText}) เสร็จเรียบร้อยครบถ้วนแล้ว จึงขอส่งมอบงานเพื่อโปรดพิจารณาตรวจรับและเบิกจ่ายค่าจ้างจำนวน ${fmtMoney(instAmt)} บาท (${thaiBahtText(instAmt)}) ต่อไป</p>
+      <div class="sig-row" style="margin-top:26pt;">
+        <div class="sig-cell"></div>
+        ${sigCellHtml(person, 'ผู้รับจ้าง', instDate)}
+      </div>
+    `);
+  }
+
+  if (key === 'ph_inspect') {
+    return wrapSheet(org, `
+      <h2 class="doc">ใบตรวจรับงานจ้างเหมาบริการบุคคล</h2>
+      <p class="center" style="font-size:14.5pt;">ตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ข้อ ๑๗๕</p>
+      <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(instDate)}</p>
+      <p class="ind">ตามสัญญาจ้างเหมาบริการบุคคล เลขที่ ${toDocDigits(no || '-')} ลงวันที่ ${thaiDate(dt)} ระหว่าง ${org.agency} กับ ${person} ปฏิบัติงานตำแหน่ง${cleanT} อัตราเดือนละ ${fmtMoney(rate)} บาท รวม ${toDocDigits(months)} เดือน นั้น</p>
+      <p class="ind">บัดนี้ ผู้รับจ้างได้ส่งมอบงานจ้างเหมาบริการ งวดที่ ${instNo} (${instMonth}) เมื่อวันที่ ${thaiDate(instDate)} ผู้ตรวจรับพัสดุได้ทำการตรวจรับผลการปฏิบัติงานแล้ว ปรากฏว่า ถูกต้องครบถ้วนตามสัญญาจ้างและขอบเขตของงาน ไม่มีค่าปรับ เห็นควรจ่ายเงินค่าจ้างให้แก่ผู้รับจ้างเป็นเงิน ${fmtMoney(instAmt)} บาท (${thaiBahtText(instAmt)}) จึงรายงานผลตามระเบียบฯ ข้อ ๑๗๕ (๔)</p>
+      <div class="sig-row" style="margin-top:16pt;">${sigCellHtml(inspector, 'ผู้ตรวจรับพัสดุ', instDate)}</div>
+      <div class="divider"></div>
+      <div class="sig-row" style="margin-top:10pt;">
+        ${sigCellHtml(org.officerName, org.officerPos, instDate)}
+        ${sigCellHtml(org.directorName, org.directorPos, instDate, '☐ ทราบ &nbsp;&nbsp; ☐ อนุมัติ')}
+      </div>
+    `, 'sq');
+  }
+
+  if (key === 'ph_pay') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, instDate, `รายงานผลการตรวจรับและขออนุมัติเบิกจ่ายค่าจ้างเหมาบริการ งวดที่ ${instNo} (${cleanT})`, undefined, dept)}
+      <p class="ind">ตามสัญญาจ้างเหมาบริการบุคคล เลขที่ ${toDocDigits(no || '-')} ลงวันที่ ${thaiDate(dt)} จ้าง ${person} ปฏิบัติงานตำแหน่ง${cleanT} นั้น ผู้ตรวจรับพัสดุได้ตรวจรับงานจ้างงวดที่ ${instNo} (${instMonth}) ถูกต้องครบถ้วนแล้ว จึงขออนุมัติเบิกจ่ายเงินค่าจ้างดังรายละเอียดต่อไปนี้</p>
+      <table class="plain" style="margin:6pt 0 6pt 2.5cm;width:calc(100% - 2.5cm);">
+        <tr><td style="width:26%;">ค่าจ้างประจำงวด</td><td style="width:28%;text-align:right;">${fmtMoney(instAmt)} บาท</td><td style="width:22%;padding-left:14pt;">ค่าปรับ</td><td style="width:24%;text-align:right;">๐.๐๐ บาท</td></tr>
+        <tr><td>หักภาษี ณ ที่จ่าย</td><td style="text-align:right;">${fmtMoney(whtInst)} บาท</td><td style="padding-left:14pt;"><strong>คงจ่ายจริง</strong></td><td style="text-align:right;"><strong>${fmtMoney(netInst)} บาท</strong></td></tr>
+      </table>
+      <p class="center">(${thaiBahtText(netInst)})</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติเบิกจ่ายเงินให้แก่ผู้รับจ้างต่อไป</p>
+      <div class="sig-row">
+        ${sigCellHtml(org.officerName, org.officerPos, instDate)}
+        ${sigCellHtml(org.financeName, org.financePos, instDate)}
+      </div>
+      <div class="sig-row follow">
+        ${sigCellHtml(org.headName, org.headPos, instDate)}
+        ${sigCellHtml(org.directorName, org.directorPos, instDate, '☐ เห็นชอบ &nbsp;&nbsp; ☐ อนุมัติ')}
+      </div>
+    `);
+  }
+
+  // ph_receipt — ใบสำคัญรับเงินค่าจ้างเหมาบริการ
+  return wrapSheet(org, `
+    <h2 class="doc lg">ใบสำคัญรับเงิน</h2>
+    <p class="right">เขียนที่ ${org.agency}<br>วันที่ ${thaiDate(instDate)}</p>
+    <p class="ind">ข้าพเจ้า ${person} อยู่บ้านเลขที่ ${paddr} เลขประจำตัวประชาชน ${pid} ได้รับเงินจาก ${org.agency} ดังรายการต่อไปนี้</p>
+    <table class="doc-tbl">
+      <thead><tr><th style="width:8%;">ที่</th><th style="width:66%;">รายการ</th><th style="width:26%;">จำนวนเงิน (บาท)</th></tr></thead>
+      <tbody>
+        <tr><td class="c">๑</td><td>ค่าจ้างเหมาบริการบุคคล ตำแหน่ง${cleanT} งวดที่ ${instNo} (${instMonth}) ตามสัญญาเลขที่ ${toDocDigits(no || '-')}</td><td class="r">${fmtMoney(netInst)}</td></tr>
+        <tr><td colspan="2" class="r"><strong>รวมเป็นเงินทั้งสิ้น (${thaiBahtText(netInst)})</strong></td><td class="r"><strong>${fmtMoney(netInst)}</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="sig-row" style="margin-top:24pt;">
+      ${sigCellHtml(person, 'ผู้รับเงิน', undefined)}
+      ${sigCellHtml(org.financeName, 'ผู้จ่ายเงิน', undefined)}
+    </div>
+  `);
+}
+
+/* ===== Books (เรียนฟรี 15 ปี) Standalone Document Renderer (10 Distinct Official Forms) ===== */
+function renderBooksDocHtml(rec, docKey) {
+  if (docKey === 'bk_wht') return renderWht2PageBundle('books', rec);
+
+  const org = getOrgMeta();
+  let items = [];
+  try { items = JSON.parse(rec.itemsJson || '[]'); } catch (e) {}
+  let comm = {};
+  try { comm = JSON.parse(rec.committeeJson || '{}'); } catch (e) {}
+  const chair = comm.chair || org.headName;
+  const repTeacher = comm.teacher || org.officerName;
+  const repParent = comm.parent || 'ผู้แทนผู้ปกครองนักเรียน';
+  const repCommunity = comm.community || 'ผู้แทนชุมชน';
+  const repStudent = comm.student || 'ผู้แทนนักเรียน';
+  const fy = toDocDigits(rec.fiscalYear || '2570');
+  const sem = toDocDigits(rec.semester || 1);
+  const students = toDocDigits(rec.totalStudents || 0);
+  const total = Number(rec.totalAmount || 0);
+  const dt = rec.docDate || '';
+  const no = rec.docNo || '';
+  const appNo = rec.appointNo || no;
+  const appDt = rec.appointDate || dt;
+  const itemTable = build6ColTable(items.length ? items : [{ name: rec.title || 'หนังสือเรียนตามหลักสูตร', qty: Number(rec.totalStudents || 1), unit: 'ชุด', unitPrice: Number(rec.totalStudents) ? total / Number(rec.totalStudents) : total, total }], total, 0, total, false);
+
+  if (docKey === 'bk_1') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, dt, `ขออนุมัติแต่งตั้งคณะกรรมการคัดเลือกหนังสือเรียนและภาคี ๔ ฝ่าย ปีการศึกษา ${fy}`, undefined, 'กลุ่มบริหารวิชาการ')}
+      <p class="ind">ตามนโยบายสนับสนุนค่าใช้จ่ายในการจัดการศึกษาตั้งแต่ระดับอนุบาลจนจบการศึกษาขั้นพื้นฐาน (เรียนฟรี ๑๕ ปี) ด้านค่าหนังสือเรียน ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} สำหรับนักเรียนจำนวน ${students} คน วงเงินงบประมาณ ${fmtMoney(total)} บาท (${thaiBahtText(total)}) นั้น</p>
+      <p class="ind">เพื่อให้การคัดเลือกหนังสือเรียนเป็นไปด้วยความโปร่งใส ถูกต้องตามแนวทางการดำเนินงานของสำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน จึงขออนุมัติแต่งตั้งคณะกรรมการคัดเลือกหนังสือเรียนและประชุมภาคี ๔ ฝ่าย ดังรายชื่อต่อไปนี้</p>
+      <table class="plain auto">
+        <tr><td>๑.</td><td>${chair}</td><td>ประธานกรรมการ</td></tr>
+        <tr><td>๒.</td><td>${repTeacher}</td><td>กรรมการและเลขานุการ (ผู้แทนครู)</td></tr>
+        <tr><td>๓.</td><td>${repParent}</td><td>กรรมการ (ผู้แทนผู้ปกครอง)</td></tr>
+        <tr><td>๔.</td><td>${repCommunity}</td><td>กรรมการ (ผู้แทนชุมชน)</td></tr>
+        <tr><td>๕.</td><td>${repStudent}</td><td>กรรมการ (ผู้แทนนักเรียน)</td></tr>
+      </table>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติและลงนามในคำสั่งแต่งตั้งต่อไป</p>
+      ${officerHeadDirectorSig(org, dt)}
+    `, 'sq');
+  }
+
+  if (docKey === 'bk_2') {
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">คำสั่ง${org.agency}</h2>
+      <h2 class="doc sm">ที่ ${toDocDigits(appNo || '........../' + fy)}</h2>
+      <p class="center">เรื่อง แต่งตั้งคณะกรรมการคัดเลือกหนังสือเรียนและคณะกรรมการภาคี ๔ ฝ่าย</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">เพื่อให้การดำเนินการจัดซื้อหนังสือเรียนตามโครงการสนับสนุนค่าใช้จ่ายในการจัดการศึกษาตั้งแต่ระดับอนุบาลจนจบการศึกษาขั้นพื้นฐาน ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} เป็นไปด้วยความเรียบร้อย โปร่งใส และสอดคล้องกับหลักสูตรสถานศึกษา จึงแต่งตั้งคณะกรรมการคัดเลือกหนังสือเรียนและภาคี ๔ ฝ่าย ดังต่อไปนี้</p>
+      <table class="plain auto">
+        <tr><td>๑.</td><td>${chair}</td><td>ประธานกรรมการ</td></tr>
+        <tr><td>๒.</td><td>${repTeacher}</td><td>กรรมการและเลขานุการ (ผู้แทนครู)</td></tr>
+        <tr><td>๓.</td><td>${repParent}</td><td>กรรมการ (ผู้แทนผู้ปกครอง)</td></tr>
+        <tr><td>๔.</td><td>${repCommunity}</td><td>กรรมการ (ผู้แทนชุมชน)</td></tr>
+        <tr><td>๕.</td><td>${repStudent}</td><td>กรรมการ (ผู้แทนนักเรียน)</td></tr>
+      </table>
+      <p class="ind">ให้คณะกรรมการมีหน้าที่พิจารณาคัดเลือกหนังสือเรียนที่มีคุณภาพ ตรงตามหลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน และอยู่ในบัญชีกำหนดสื่อการเรียนรู้สำหรับเลือกใช้ในสถานศึกษาของ สพฐ. แล้วรายงานผลการพิจารณาต่อผู้อำนวยการโรงเรียน</p>
+      <p class="center" style="margin-top:14pt;">สั่ง ณ วันที่ ${thaiDate(appDt)}</p>
+      <div class="sig-row"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `, 'sq');
+  }
+
+  if (docKey === 'bk_3') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, dt, `ขอเชิญประชุมคณะกรรมการภาคี ๔ ฝ่าย เพื่อพิจารณาคัดเลือกหนังสือเรียน ปีการศึกษา ${fy}`, 'คณะกรรมการภาคี ๔ ฝ่าย ทุกท่าน', 'กลุ่มบริหารวิชาการ')}
+      <p class="ind">ด้วย ${org.agency} จะดำเนินการจัดซื้อหนังสือเรียนตามโครงการสนับสนุนค่าใช้จ่ายในการจัดการศึกษาตั้งแต่ระดับอนุบาลจนจบการศึกษาขั้นพื้นฐาน ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} สำหรับนักเรียนจำนวน ${students} คน งบประมาณ ${fmtMoney(total)} บาท</p>
+      <p class="ind">ในการนี้ จึงขอเชิญท่านเข้าร่วมประชุมคณะกรรมการภาคี ๔ ฝ่าย ในวันที่ ${thaiDate(dt)} เวลา ๐๙.๐๐ น. ณ ห้องประชุม${org.agency} เพื่อร่วมพิจารณาให้ความเห็นชอบรายการหนังสือเรียนประจำปีการศึกษา ${fy} ตามระเบียบวาระดังนี้</p>
+      <p class="ind">ระเบียบวาระที่ ๑ เรื่องที่ประธานแจ้งให้ที่ประชุมทราบ</p>
+      <p class="ind">ระเบียบวาระที่ ๒ เรื่องรับรองรายงานการประชุม</p>
+      <p class="ind">ระเบียบวาระที่ ๓ เรื่องพิจารณาคัดเลือกและให้ความเห็นชอบรายการหนังสือเรียน</p>
+      <p class="ind">ระเบียบวาระที่ ๔ เรื่องอื่น ๆ (ถ้ามี)</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดเข้าร่วมประชุมตามวัน เวลา และสถานที่ดังกล่าว</p>
+      <div class="sig-row" style="margin-top:18pt;"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined)}</div>
+    `);
+  }
+
+  if (docKey === 'bk_4') {
+    return wrapSheet(org, `
+      <h2 class="doc">บัญชีลงเวลาการประชุมคณะกรรมการภาคี ๔ ฝ่าย</h2>
+      <p class="center">เพื่อพิจารณาคัดเลือกหนังสือเรียน ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} · ${org.agency}</p>
+      <p class="center">วันที่ ${thaiDate(dt)} ณ ห้องประชุม${org.agency}</p>
+      <table class="doc-tbl" style="margin-top:10pt;">
+        <thead><tr><th style="width:7%;">ที่</th><th style="width:30%;">ชื่อ - สกุล</th><th style="width:27%;">ตำแหน่ง / ผู้แทนฝ่าย</th><th style="width:16%;">เวลามา - กลับ</th><th style="width:20%;">ลายมือชื่อ</th></tr></thead>
+        <tbody>
+          <tr><td class="c">๑</td><td>${chair}</td><td>ประธานกรรมการ</td><td class="c">๐๙.๐๐ - ๑๑.๐๐</td><td></td></tr>
+          <tr><td class="c">๒</td><td>${repTeacher}</td><td>ผู้แทนครู (กรรมการและเลขานุการ)</td><td class="c">๐๙.๐๐ - ๑๑.๐๐</td><td></td></tr>
+          <tr><td class="c">๓</td><td>${repParent}</td><td>ผู้แทนผู้ปกครองนักเรียน</td><td class="c">๐๙.๐๐ - ๑๑.๐๐</td><td></td></tr>
+          <tr><td class="c">๔</td><td>${repCommunity}</td><td>ผู้แทนชุมชน</td><td class="c">๐๙.๐๐ - ๑๑.๐๐</td><td></td></tr>
+          <tr><td class="c">๕</td><td>${repStudent}</td><td>ผู้แทนนักเรียน</td><td class="c">๐๙.๐๐ - ๑๑.๐๐</td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="sig-row" style="margin-top:24pt;">
+        ${sigCellHtml(repTeacher, 'ผู้จดรายงานการประชุม', dt)}
+        ${sigCellHtml(chair, 'ประธานกรรมการ', dt)}
+      </div>
+    `);
+  }
+
+  if (docKey === 'bk_5') {
+    return wrapSheet(org, `
+      <h2 class="doc">รายงานการประชุมคณะกรรมการภาคี ๔ ฝ่าย</h2>
+      <p class="center">ครั้งที่ ๑/${fy} · วันที่ ${thaiDate(dt)} ณ ห้องประชุม${org.agency}</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p>ผู้มาประชุม: ๑. ${chair} (ประธาน) ๒. ${repTeacher} (ผู้แทนครู) ๓. ${repParent} (ผู้แทนผู้ปกครอง) ๔. ${repCommunity} (ผู้แทนชุมชน) ๕. ${repStudent} (ผู้แทนนักเรียน)</p>
+      <p class="ind">เริ่มประชุมเวลา ๐๙.๐๐ น. ประธานกล่าวเปิดประชุมและดำเนินการตามระเบียบวาระดังนี้</p>
+      <p class="ind">ระเบียบวาระที่ ๑ เรื่องที่ประธานแจ้งให้ที่ประชุมทราบ ประธานชี้แจงแนวทางการคัดเลือกหนังสือเรียนโครงการเรียนฟรี ๑๕ ปี ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} สำหรับนักเรียนจำนวน ${students} คน วงเงินงบประมาณ ${fmtMoney(total)} บาท</p>
+      <p class="ind">ระเบียบวาระที่ ๒ เรื่องรับรองรายงานการประชุม (ไม่มี)</p>
+      <p class="ind">ระเบียบวาระที่ ๓ เรื่องเสนอเพื่อพิจารณา คณะกรรมการวิชาการเสนอรายการหนังสือเรียน (${rec.title}) จำนวน ${toDocDigits(items.length || 1)} รายการ รวมเป็นเงิน ${fmtMoney(total)} บาท (${thaiBahtText(total)}) เพื่อพิจารณาความเหมาะสมด้านเนื้อหาและราคาตามบัญชี สพฐ.</p>
+      <p class="ind">มติที่ประชุม ที่ประชุมภาคี ๔ ฝ่ายมีมติเป็นเอกฉันท์เห็นชอบให้ใช้และจัดซื้อหนังสือเรียนตามบัญชีรายการดังกล่าว</p>
+      <p class="ind">ระเบียบวาระที่ ๔ เรื่องอื่น ๆ ไม่มีผู้ใดเสนอเรื่องพิจารณาเพิ่มเติม ปิดประชุมเวลา ๑๑.๐๐ น.</p>
+      <div class="sig-row" style="margin-top:16pt;">
+        ${sigCellHtml(repTeacher, 'ผู้บันทึกรายงานการประชุม', dt)}
+        ${sigCellHtml(chair, 'ผู้ตรวจรายงานการประชุม (ประธาน)', dt)}
+      </div>
+    `, 'sq');
+  }
+
+  if (docKey === 'bk_6') {
+    return wrapSheet(org, `
+      <h2 class="doc">บัญชีรายการหนังสือเรียนที่ได้รับความเห็นชอบจากภาคี ๔ ฝ่าย</h2>
+      <p class="center">${org.agency} · ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} (${rec.title})</p>
+      ${itemTable}
+      <p class="ind">คณะกรรมการภาคี ๔ ฝ่ายขอรับรองว่าบัญชีรายการหนังสือเรียนข้างต้นได้รับความเห็นชอบจากการประชุมเมื่อวันที่ ${thaiDate(dt)} แล้ว</p>
+      <div class="sig-row" style="margin-top:18pt;">
+        ${sigCellHtml(chair, 'ประธานกรรมการ', dt)}
+        ${sigCellHtml(repTeacher, 'กรรมการและเลขานุการ', dt)}
+      </div>
+    `);
+  }
+
+  if (docKey === 'bk_7') {
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">ประกาศ${org.agency}</h2>
+      <p class="center"><strong>เรื่อง รายชื่อหนังสือเรียนประจำปีการศึกษา ${fy} ภาคเรียนที่ ${sem}</strong></p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">ตามที่ ${org.agency} ได้ดำเนินการประชุมคณะกรรมการคัดเลือกหนังสือเรียนและภาคี ๔ ฝ่าย เพื่อพิจารณาคัดเลือกหนังสือเรียนตามโครงการสนับสนุนค่าใช้จ่ายในการจัดการศึกษาตั้งแต่ระดับอนุบาลจนจบการศึกษาขั้นพื้นฐาน ปีการศึกษา ${fy} ภาคเรียนที่ ${sem} เมื่อวันที่ ${thaiDate(dt)} นั้น</p>
+      <p class="ind">บัดนี้ คณะกรรมการภาคี ๔ ฝ่ายได้ให้ความเห็นชอบรายชื่อหนังสือเรียน (${rec.title}) จำนวน ${toDocDigits(items.length || 1)} รายการ สำหรับนักเรียนจำนวน ${students} คน วงเงินรวม ${fmtMoney(total)} บาท (${thaiBahtText(total)}) จึงประกาศรายชื่อหนังสือเรียนให้ทราบโดยทั่วกันตามบัญชีแนบท้ายประกาศนี้</p>
+      <p class="center" style="margin-top:18pt;">ประกาศ ณ วันที่ ${thaiDate(dt)}</p>
+      <div class="sig-row" style="margin-top:16pt;"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `);
+  }
+
+  if (docKey === 'bk_8') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, no, dt, `ขออนุมัติจัดซื้อหนังสือเรียน (โครงการเรียนฟรี ๑๕ ปี) ปีการศึกษา ${fy}`, undefined, 'กลุ่มบริหารวิชาการ')}
+      <p class="ind">ตามที่คณะกรรมการคัดเลือกหนังสือเรียนและภาคี ๔ ฝ่ายได้มีมติเห็นชอบบัญชีรายการหนังสือเรียน (${rec.title}) และ${org.agency} ได้ประกาศรายชื่อหนังสือเรียนประจำปีการศึกษา ${fy} ภาคเรียนที่ ${sem} แล้วนั้น</p>
+      <p class="ind">กลุ่มบริหารวิชาการจึงขออนุมัติส่งต่อเรื่องให้งานพัสดุดำเนินการจัดซื้อหนังสือเรียนจำนวน ${toDocDigits(items.length || 1)} รายการ สำหรับนักเรียนจำนวน ${students} คน วงเงินงบประมาณทั้งสิ้น ${fmtMoney(total)} บาท (${thaiBahtText(total)}) ตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ต่อไป</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</p>
+      ${officerHeadDirectorSig(org, dt)}
+    `);
+  }
+
+  // bk_9 — สรุปงบประมาณและจำนวนนักเรียนผู้รับหนังสือเรียน
+  return wrapSheet(org, `
+    <h2 class="doc">สรุปงบประมาณและจำนวนนักเรียนผู้รับหนังสือเรียน</h2>
+    <p class="center">${org.agency} · โครงการเรียนฟรี ๑๕ ปี ปีการศึกษา ${fy} ภาคเรียนที่ ${sem}</p>
+    <table class="doc-tbl" style="margin-top:10pt;">
+      <thead><tr><th style="width:10%;">รายการ</th><th style="width:46%;">รายละเอียด</th><th style="width:20%;">จำนวนนักเรียน</th><th style="width:24%;">งบประมาณ (บาท)</th></tr></thead>
+      <tbody>
+        <tr><td class="c">๑</td><td>${rec.title || 'ค่าหนังสือเรียนตามหลักสูตร'} (${toDocDigits(items.length || 1)} รายการ)</td><td class="c">${students} คน</td><td class="r">${fmtMoney(total)}</td></tr>
+        <tr><td colspan="2" class="r"><strong>รวมทั้งสิ้น (${thaiBahtText(total)})</strong></td><td class="c"><strong>${students} คน</strong></td><td class="r"><strong>${fmtMoney(total)}</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="sig-row" style="margin-top:20pt;">
+      ${sigCellHtml(repTeacher, 'หัวหน้างานวิชาการ', dt)}
+      ${sigCellHtml(org.officerName, org.officerPos, dt)}
+      ${sigCellHtml(org.directorName, org.directorPos, dt)}
+    </div>
+  `);
+}
+
+</script>
+<script>
+/* ===== Asset Depreciation Engine (2 Modes: day15 & GFMIS) ===== */
+function calcAssetDepreciation(asset, mode) {
+  const cost = Number(asset.totalPrice || 0);
+  const life = Math.max(1, Number(asset.usefulLife || 5));
+  const salvage = 1;
+  const annual = (cost - salvage) / life;
+  const acq = asset.acquireDate ? new Date(asset.acquireDate + 'T00:00:00') : new Date();
+  const now = new Date();
+  let yearsElapsed = 0;
+  if (mode === 'gfmis') {
+    const diffDays = Math.max(0, Math.floor((now - acq) / 86400000));
+    yearsElapsed = diffDays / 365;
+  } else {
+    let months = (now.getFullYear() - acq.getFullYear()) * 12 + (now.getMonth() - acq.getMonth());
+    if (acq.getDate() <= 15) months += 1;
+    yearsElapsed = Math.max(0, months) / 12;
+  }
+  const accum = Math.min(cost - salvage, Math.max(0, annual * yearsElapsed));
+  const bookValue = Math.max(salvage, cost - accum);
+  return { annual, accum, bookValue };
+}
+
+function renderAssetLabelsHtml(assets, styleNum) {
+  const org = getOrgMeta();
+  const cards = (assets || []).map(a => {
+    const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=90x90&data=' + encodeURIComponent(a.assetCode + ' | ' + a.name);
+    if (styleNum === 1) {
+      return `<div style="border:2px solid #000;padding:8px;width:48%;display:inline-block;margin:1%;vertical-align:top;font-size:13pt;">
+        <div style="font-weight:700;text-align:center;border-bottom:1px solid #000;">${org.agency}</div>
+        <div><strong>รหัส:</strong> ${toDocDigits(a.assetCode)}</div>
+        <div><strong>ชื่อ:</strong> ${a.name}</div>
+        <div><strong>ได้มา:</strong> ${thaiDate(a.acquireDate)} · ${fmtMoney(a.totalPrice)} บ.</div>
+      </div>`;
+    }
+    return `<div style="border:1.5px solid #000;padding:8px;width:48%;display:inline-flex;gap:8px;align-items:center;margin:1%;vertical-align:top;font-size:12pt;">
+      <img src="${qrUrl}" style="width:${styleNum === 2 ? 64 : 84}px;height:${styleNum === 2 ? 64 : 84}px;">
+      <div>
+        <div style="font-weight:700;">${org.agency}</div>
+        <div><strong>${toDocDigits(a.assetCode)}</strong></div>
+        <div>${a.name}</div>
+        ${styleNum === 4 ? `<div>งบ: ${a.budgetSource || '-'} · ${fmtMoney(a.totalPrice)} บ.</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  return wrapSheet(org, cards || 'ไม่มีครุภัณฑ์');
+}
+
+/* ===== Print / Word / Excel Export Helpers ===== */
+function printHtmlBundle(htmlContent) {
+  const area = document.getElementById('print-area');
+  area.innerHTML = htmlContent;
+  setTimeout(() => window.print(), 150);
+}
+
+function downloadWordBundle(htmlContent, filename) {
+  const lt = '\x3c';
+  const org = getOrgMeta();
+  const fullHtml =
+    lt + 'html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+    'xmlns:w="urn:schemas-microsoft-com:office:word" ' +
+    'xmlns="http://www.w3.org/TR/REC-html40">' +
+    lt + 'head>' + lt + 'meta charset="utf-8">' + lt + 'title>' + filename + lt + '/title>' +
+    lt + 'style>' +
+      '@page { size: A4 portrait; margin: 1.5cm 2cm 2cm 3cm; }' +
+      'body { font-family: ' + org.fontCss + '; font-size: 16pt; line-height: 1.15; color: #000; }' +
+      '.doc-sheet { page-break-after: always; }' +
+      'p { margin: 0 0 4pt; text-align: justify; } p.ind, p.ind2 { text-indent: 2.5cm !important; } p.ind2 { margin-bottom: 2pt; } p.center { text-align: center; } p.right { text-align: right; } p.sig-sub { padding-left: 2.2em; }' +
+      'h2.doc { font-size: 18pt; font-weight: bold; text-align: center; margin: 0 0 4pt; } h2.doc.lg { font-size: 20pt; } h2.doc.sm { font-size: 16pt; }' +
+      '.memo-title { font-size: 29pt; font-weight: bold; text-align: center; } .mh-lbl { font-size: 20pt; font-weight: bold; }' +
+      '.memo-rule, .divider { border-top: 1px solid #000; margin: 6pt 0; }' +
+      'table.doc-tbl { width: 100%; border-collapse: collapse; margin: 6pt 0; font-size: 15pt; }' +
+      'table.doc-tbl th, table.doc-tbl td { border: 1px solid #000; padding: 3pt 5pt; }' +
+      'table.doc-tbl th { background: #eeeeee; font-weight: bold; text-align: center; }' +
+      'table.plain, table.memo-hd, table.memo-tb, table.t50-header-tbl, table.t50-row-tbl, table.deliv-head-tbl, table.deliv-meta-tbl, table.deliv-sig-tbl { width: 100%; border-collapse: collapse; border: 0; }' +
+      'table.plain td, table.memo-hd td, table.memo-tb td, table.t50-header-tbl td, table.t50-row-tbl td, table.deliv-head-tbl td, table.deliv-meta-tbl td, table.deliv-sig-tbl td { border: 0; padding: 1pt 3pt; }' +
+      '.c { text-align: center; } .r { text-align: right; } .sig-cell { text-align: center; }' +
+      'img.garuda { width: 1.37cm; height: 1.5cm; } img.garuda.center { width: 2.74cm; height: 3cm; }' +
+      '.form-50tawi { font-size: 10.5pt; line-height: 1.06; }' +
+      '.t50-top-note { font-size: 9.5pt; margin-bottom: 3pt; }' +
+      '.t50-frame { border: 1.2pt solid #000; padding: 4pt 6pt; }' +
+      '.t50-title { font-size: 15pt; font-weight: bold; text-align: center; } .t50-sub { font-size: 11pt; text-align: center; }' +
+      '.t50-box { border: 0.8pt solid #000; padding: 3pt 5pt; margin-bottom: 3pt; }' +
+      '.t50-label-lg { font-size: 11pt; font-weight: bold; } .t50-hint { font-size: 8.5pt; }' +
+      '.t50-dbox { border: 0.75pt solid #000; padding: 0 2.5pt; font-weight: bold; }' +
+      '.t50-chk { border: 0.75pt solid #000; padding: 0 2pt; font-weight: bold; }' +
+      '.t50-seq-box { border: 0.75pt solid #000; padding: 0 6pt; font-weight: bold; }' +
+      'table.t50-tbl { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-bottom: 3pt; }' +
+      'table.t50-tbl th, table.t50-tbl td { border: 0.75pt solid #000; padding: 1.5pt 3pt; }' +
+      'table.t50-tbl th { font-weight: bold; text-align: center; }' +
+      'table.t50-tbl td.no-tb { border-top: 0; border-bottom: 0; } table.t50-tbl td.dot-b { border-top: 0; border-bottom: 0.5pt dotted #999; }' +
+      '.t50-baht-bar { background: #e5e7eb; padding: 2pt 6pt; font-weight: bold; }' +
+      '.t50-footnote { font-size: 8.8pt; margin-top: 3pt; }' +
+      '.deliv-title { font-size: 20pt; font-weight: bold; color: #1e3a8a; text-align: center; }' +
+      '.deliv-copy { font-size: 15pt; font-weight: bold; text-align: center; }' +
+      'table.deliv-tbl { width: 100%; border-collapse: collapse; font-size: 14.5pt; border-top: 1.5pt solid #1e3a8a; border-bottom: 1.5pt solid #1e3a8a; }' +
+      'table.deliv-tbl th { border: 0; border-bottom: 1.2pt solid #1e3a8a; padding: 4pt; font-weight: bold; }' +
+      'table.deliv-tbl td { border: 0; padding: 3pt 4pt; }' +
+      'table.deliv-tbl tfoot tr.deliv-sum-top td { border-top: 1.2pt solid #1e3a8a; padding-top: 5pt; }' +
+      'table.deliv-sig-tbl td { width: 50%; text-align: center; }' +
+    lt + '/style>' + lt + '/head>' +
+    lt + 'body>' + htmlContent + lt + '/body>' + lt + '/html>';
+  const blob = new Blob(['\ufeff', fullHtml], { type: 'application/msword;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (filename || 'document') + '.doc';
+  a.click();
+}
+
+function parseProcTor_(proc) {
+  const raw = proc && proc.torText;
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  const s = String(raw).trim();
+  if (!s) return {};
+  if (s.startsWith('{')) {
+    try { return JSON.parse(s); } catch (e) {}
+  }
+  return { enabled: true, specOverview: s };
+}
+
+function renderProcTorDocs_(org, proc, docKey, ctx) {
+  const { items, buyType, total, nItems, projLabel, proposer, dur, fy, fund, reason, reqNo, reqDate, getStaffPos_ } = ctx;
+  const tor = parseProcTor_(proc);
+  const cleanT = cleanProcTitle(proc.title, buyType);
+  const appNo = tor.appointDocNo || reqNo || '';
+  const appDate = tor.appointDate || reqDate || '';
+  const orderNo = tor.orderNo || proc.appointNo || appNo || ('........../' + fy);
+  const repNo = tor.reportNo || appNo || reqNo || '';
+  const repDate = tor.reportDate || appDate || reqDate || '';
+  const isCom = tor.drafterMode === 'committee' || Boolean(tor.drafter2 || tor.drafter3);
+  const d1Name = tor.drafter1 || proposer;
+  const drafters = [
+    { name: d1Name, pos: tor.drafter1Pos || getStaffPos_(d1Name, 'ครู'), role: isCom ? 'ประธานกรรมการกำหนดรายละเอียดคุณลักษณะ' : 'ผู้จัดทำร่างขอบเขตของงาน' },
+    tor.drafter2 ? { name: tor.drafter2, pos: tor.drafter2Pos || getStaffPos_(tor.drafter2, 'ครู'), role: 'กรรมการกำหนดรายละเอียดคุณลักษณะ' } : null,
+    tor.drafter3 ? { name: tor.drafter3, pos: tor.drafter3Pos || getStaffPos_(tor.drafter3, 'ครู'), role: 'กรรมการกำหนดรายละเอียดคุณลักษณะ' } : null
+  ].filter(Boolean);
+  const drafterSigs = `<div class="sig-row" style="margin-top:16pt;">${drafters.map(d => sigCellHtml(d.name, d.role, undefined)).join('')}</div>`;
+
+  if (docKey === 'p1_tor_req') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, appNo, appDate, `แต่งตั้ง${isCom ? 'คณะกรรมการ' : 'ผู้'}กำหนดรายละเอียดคุณลักษณะเฉพาะของพัสดุ จัด${buyType}${cleanT}`, undefined, proc.department)}
+      <p class="ind"><strong>ความเดิม</strong></p>
+      <p class="ind">ตามที่ ${org.agency} จะดำเนินการจัด${buyType}${cleanT} (${projLabel}) จำนวน ${toDocDigits(nItems)} รายการ เพื่อ${reason} นั้น</p>
+      <p class="ind"><strong>ข้อพิจารณา</strong></p>
+      <p class="ind">เพื่อให้เป็นไปตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ ส่วนที่ ๒ ข้อ ๒๑ เห็นควรแต่งตั้ง${isCom ? 'คณะกรรมการ' : 'ผู้'}จัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุ ดังรายชื่อต่อไปนี้</p>
+      <table class="plain auto">
+        ${drafters.map((d, i) => `<tr><td>${toDocDigits(i + 1)}.</td><td>${d.name}</td><td>ตำแหน่ง ${d.pos}</td><td>${d.role}</td></tr>`).join('')}
+      </table>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณา</p>
+      ${officerHeadDirectorSig(org, appDate)}
+    `, 'sq');
+  }
+
+  if (docKey === 'p1_tor_order') {
+    return wrapSheet(org, `
+      ${org.garudaCenter}
+      <h2 class="doc">คำสั่ง${org.agency}</h2>
+      <h2 class="doc sm">ที่ ${toDocDigits(orderNo)}</h2>
+      <p class="center">เรื่อง แต่งตั้ง${isCom ? 'คณะกรรมการ' : 'ผู้'}จัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุ</p>
+      <div class="dash-line">------------------------------------------</div>
+      <p class="ind">ด้วย ${org.agency} จะดำเนินการจัด${buyType}${cleanT} (${projLabel}) จำนวน ${toDocDigits(nItems)} รายการ โดยวิธีเฉพาะเจาะจง มาตรา ๕๖ วรรคหนึ่ง (๒) (ข)</p>
+      <p class="ind">อาศัยอำนาจตามมาตรา ๖๑ มาตรา ๑๐๐ พ.ร.บ.การจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ และข้อ ๒๑ ข้อ ๒๕ แห่งระเบียบกระทรวงการคลังฯ พ.ศ. ๒๕๖๐ ประกอบคำสั่ง สพฐ. ที่ ๒๔๙๓/๒๕๖๖ และที่ ๒๑๕/๒๕๖๗ จึงแต่งตั้งบุคคลดังต่อไปนี้เป็น${isCom ? 'คณะกรรมการ' : 'ผู้'}จัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุที่จะ${buyType}</p>
+      <table class="plain" style="margin:6pt 0 6pt 2em;width:calc(100% - 2em);">
+        ${drafters.map((d, i) => `<tr><td style="width:6%;">${toDocDigits(i + 1)})</td><td style="width:34%;">${d.name}</td><td style="width:24%;">ตำแหน่ง ${d.pos}</td><td style="width:36%;">${d.role}</td></tr>`).join('')}
+      </table>
+      <p class="ind">ให้ผู้ที่ได้รับการแต่งตั้งดำเนินการให้เป็นไปตามระเบียบที่เกี่ยวข้องอย่างเคร่งครัด ทั้งนี้ ตั้งแต่บัดนี้เป็นต้นไป</p>
+      <p class="center" style="margin-top:12pt;">สั่ง ณ วันที่ ${thaiDate(appDate)}</p>
+      <div class="sig-row"><div class="sig-cell"></div>${sigCellHtml(org.directorName, org.directorPos, undefined, '', 'gap5')}</div>
+    `);
+  }
+
+  if (docKey === 'p1_tor_approve') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, repNo, repDate, `รายงานผลการจัดทำและขอความเห็นชอบร่างขอบเขตของงาน / รายละเอียดคุณลักษณะเฉพาะ (${cleanT})`, undefined, proc.department)}
+      <p class="ind"><strong>ความเดิม</strong></p>
+      <p class="ind">ตามที่ ${org.agency} ได้แต่งตั้ง${isCom ? 'คณะกรรมการ' : 'ข้าพเจ้า'}เป็น${isCom ? 'ผู้กำหนดรายละเอียดคุณลักษณะเฉพาะ' : 'ผู้จัดทำร่างขอบเขตของงาน'}จัด${buyType}${cleanT} ตาม${tor.appointMode === 'order' ? 'คำสั่งที่ ' + toDocDigits(orderNo) : 'บันทึกข้อความเลขที่ ' + toDocDigits(appNo || '-')} ลงวันที่ ${thaiDate(appDate)} นั้น</p>
+      <p class="ind"><strong>ข้อเท็จจริง</strong></p>
+      <p class="ind">บัดนี้ ได้ดำเนินการจัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุ (TOR) และกำหนดราคากลางเสร็จเรียบร้อยแล้ว ดังเอกสารที่แนบมาพร้อมนี้</p>
+      <p class="ind"><strong>ข้อพิจารณา</strong></p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาให้ความเห็นชอบและอนุมัติร่างขอบเขตของงาน/รายละเอียดคุณลักษณะเฉพาะดังกล่าว เพื่อใช้ประกอบการดำเนินการจัด${buyType}ต่อไป</p>
+      ${drafterSigs}
+      <div class="sig-row follow" style="margin-top:14pt;">
+        ${sigCellHtml(org.directorName, org.directorPos, repDate, '<strong>คำสั่ง</strong> &nbsp; ☐ เห็นชอบ &nbsp; ☐ อนุมัติ')}
+      </div>
+    `, 'sq');
+  }
+
+  if (docKey === 'p1_tor_use') {
+    return wrapSheet(org, `
+      ${memoHeaderHtml(org, repNo, repDate, `ขออนุมัติใช้ร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะ (TOR) จัด${buyType}${cleanT}`, undefined, proc.department)}
+      <p class="ind"><strong>ความเดิม</strong></p>
+      <p class="ind">ตามที่ ${isCom ? 'คณะกรรมการ' : 'ผู้'}จัดทำร่างขอบเขตของงานได้จัดทำร่างขอบเขตของงานหรือรายละเอียดคุณลักษณะเฉพาะของพัสดุจัด${buyType}${cleanT} และได้รับความเห็นชอบแล้ว นั้น</p>
+      <p class="ind"><strong>ข้อพิจารณา</strong></p>
+      <p class="ind">งานพัสดุจึงขออนุมัติใช้ร่างขอบเขตของงานและรายละเอียดคุณลักษณะเฉพาะดังกล่าว ประกอบการจัด${buyType}${cleanT} ต่อไป</p>
+      <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</p>
+      ${officerHeadDirectorSig(org, repDate)}
+    `);
+  }
+
+  // docKey === 'p1_tor' (รองรับทั้ง แนวทางที่ 1 แบบย่อ และ แนวทางที่ 2 แบบละเอียด 10 หัวข้อ)
+  const budgetAmt = Number(tor.budget || total || 0);
+  const refAmt = Number(tor.refPrice || total || 0);
+  const psMethod = tor.priceSourceMethod || proc.priceSource || 'สืบราคาจากท้องตลาด';
+  const psList = Array.isArray(tor.priceSources) ? tor.priceSources.filter(Boolean) : [];
+  const psDetailStr = (tor.priceSourceDetail || '').trim();
+  const psDetail = psDetailStr
+    ? ` (${psMethod} · ${toDocDigits(psDetailStr)})`
+    : (psList.length
+      ? ` (${psMethod} ได้แก่ ${psList.map((s, i) => toDocDigits(i + 1) + '. ' + s).join(' · ')})`
+      : ` (${psMethod})`);
+  const priceDateTxt = tor.priceDate ? ` กำหนด ณ วันที่ ${thaiDate(tor.priceDate)}` : '';
+  const bgText = tor.background || `ด้วย ${org.agency} ${org.parent} มีความประสงค์จะดำเนินการจัด${buyType}${cleanT} ตามแผนงาน/โครงการ ${projLabel} เพื่อ${reason} เพื่อให้การดำเนินการจัด${buyType}เป็นไปด้วยความโปร่งใส คุ้มค่า และเป็นไปตามพระราชบัญญัติการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ. ๒๕๖๐ จึงได้กำหนดขอบเขตของงานและรายละเอียดคุณลักษณะเฉพาะของพัสดุขึ้น`;
+  const objList = (Array.isArray(tor.objectives) && tor.objectives.length)
+    ? tor.objectives
+    : [`เพื่อ${reason}`, `เพื่อให้ได้พัสดุที่มีคุณภาพ ถูกต้องตามคุณลักษณะเฉพาะ และคุ้มค่าต่องบประมาณของทางราชการ`];
+  const itemSpecsMap = (tor.itemSpecs && typeof tor.itemSpecs === 'object') ? tor.itemSpecs : {};
+  const itemSpecHtml = (items || []).map((it, i) => {
+    const sp = String(itemSpecsMap[i] || '').trim();
+    const qtyTxt = `${toDocDigits(it.qty || 0)} ${it.unit || ''}`;
+    return `<p class="ind">${toDocDigits(i + 1)}) <strong>${it.name || '-'}</strong> จำนวน ${qtyTxt}${sp ? '<br>' + toDocDigits(sp).replace(/\n/g, '<br>') : ''}</p>`;
+  }).join('');
+  const overviewHtml = tor.specOverview
+    ? `<p class="ind">${toDocDigits(tor.specOverview).replace(/\n/g, '<br>')}</p>`
+    : '';
+  const fineRate = toDocDigits(tor.fineRate || '0.20');
+  const fixDays = toDocDigits(tor.fixDays || '7');
+  const criteria = tor.criteria || 'พิจารณาคัดเลือกโดยใช้เกณฑ์ราคา';
+  const payTerms = tor.paymentTerms || `จ่ายเงินครั้งเดียวร้อยละ ๑๐๐ ของวงเงินตามใบสั่ง${buyType} เมื่อผู้ขาย/ผู้รับจ้างส่งมอบพัสดุครบถ้วนและผู้ตรวจรับพัสดุได้ตรวจรับถูกต้องแล้ว`;
+  const warrantyTxt = proc.hasWarranty === 'no' ? 'ไม่มีการกำหนดระยะเวลารับประกัน (วัสดุสิ้นเปลือง/ใช้งานทั่วไป)' : `รับประกันความชำรุดบกพร่องเป็นเวลา ${toDocDigits(proc.warrantyText || '๑ ปี')} นับถัดจากวันที่ตรวจรับ และต้องแก้ไขซ่อมแซมภายใน ${fixDays} วัน นับถัดจากวันที่ได้รับแจ้ง`;
+
+  let page1 = '';
+  if (tor.style === 'detail') {
+    page1 = wrapSheet(org, `
+      <h2 class="doc">รายละเอียดคุณลักษณะเฉพาะ / ขอบเขตของงาน (TOR) แบบละเอียด</h2>
+      <p class="center">การจัด${buyType}${cleanT} (${projLabel})</p>
+      <p class="center">${org.agency} ${org.parent}</p>
+      <div class="dash-line">********************************************</div>
+      <p><strong>๑. ความเป็นมา</strong></p>
+      ${bgText.split(/\n{2,}/).map(para => `<p class="ind">${toDocDigits(para).replace(/\n/g, '<br>')}</p>`).join('')}
+      <p><strong>๒. วัตถุประสงค์</strong></p>
+      ${objList.map((o, i) => `<p class="ind">๒.${toDocDigits(i + 1)} ${toDocDigits(o)}</p>`).join('')}
+      <p><strong>๓. คุณสมบัติผู้ยื่นข้อเสนอ</strong></p>
+      <p class="ind">๓.๑ มีความสามารถตามกฎหมาย ไม่เป็นบุคคลล้มละลาย ไม่อยู่ระหว่างเลิกกิจการ ไม่ถูกระงับการยื่นข้อเสนอ ไม่เป็นผู้ทิ้งงาน และไม่มีผลประโยชน์ร่วมกันกับผู้ยื่นข้อเสนอรายอื่น</p>
+      <p class="ind">๓.๒ เป็นนิติบุคคลหรือบุคคลธรรมดาผู้มีอาชีพขายหรือรับจ้างงานที่จัด${buyType}ดังกล่าว</p>
+      <p><strong>๔. แบบรูปรายการหรือคุณลักษณะเฉพาะของพัสดุ</strong></p>
+      ${overviewHtml}
+      ${itemSpecHtml || `<p class="ind">${proc.scope || 'ตามรายการและคุณลักษณะเฉพาะแนบท้าย จำนวน ' + toDocDigits(nItems) + ' รายการ'}</p>`}
+      ${tor.otherAttachments ? `<p class="ind">เอกสารแนบท้ายอื่น ๆ : ${toDocDigits(tor.otherAttachments)}</p>` : ''}
+      <p><strong>๕. ระยะเวลาดำเนินการและส่งมอบ</strong></p>
+      <p class="ind">ยืนราคา ${toDocDigits(proc.quoteValidDays || 30)} วัน และกำหนดส่งมอบภายใน ${dur} วัน${proc.workDaysOnly ? 'ทำการ' : ''} นับถัดจากวันลงนามในใบสั่ง${buyType} ณ ${org.agency}</p>
+      <p><strong>๖. วงเงินงบประมาณและราคากลางในการจัด${buyType}</strong></p>
+      <p class="ind">วงเงินงบประมาณ ${fmtMoney(budgetAmt)} บาท (${thaiBahtText(budgetAmt)}) จาก${fund} · ราคากลาง ${fmtMoney(refAmt)} บาท${priceDateTxt}${psDetail}</p>
+      <p><strong>๗. เกณฑ์การพิจารณาคัดเลือกข้อเสนอ</strong></p>
+      <p class="ind">${toDocDigits(criteria)}</p>
+      <p><strong>๘. งวดงานและการจ่ายเงิน</strong></p>
+      <p class="ind">${toDocDigits(payTerms)}</p>
+      <p><strong>๙. อัตราค่าปรับ</strong></p>
+      <p class="ind">คิดค่าปรับเป็นรายวันในอัตราร้อยละ ${fineRate} ของราคาพัสดุที่ยังไม่ได้รับมอบ (ตามระเบียบกระทรวงการคลังฯ ข้อ ๑๖๒)</p>
+      <p><strong>๑๐. การกำหนดระยะเวลารับประกันความชำรุดบกพร่อง</strong></p>
+      <p class="ind">${warrantyTxt}</p>
+      ${drafterSigs}
+    `, 'sq');
+  } else {
+    page1 = wrapSheet(org, `
+      <h2 class="doc">ขอบเขตและรายละเอียดคุณลักษณะเฉพาะของพัสดุ (TOR)</h2>
+      <p class="center">การจัด${buyType}${cleanT} (${projLabel})</p>
+      <p class="center">${org.agency} ${org.parent}</p>
+      <div class="dash-line">********************************************</div>
+      <p><strong>๑. ความเป็นมาและข้อมูลโครงการ</strong></p>
+      <p class="ind">${toDocDigits(bgText).replace(/\n/g, '<br>')}</p>
+      <p><strong>๒. วัตถุประสงค์</strong></p>
+      ${objList.map((o, i) => `<p class="ind">๒.${toDocDigits(i + 1)} ${toDocDigits(o)}</p>`).join('')}
+      <p><strong>๓. คุณสมบัติผู้ยื่นข้อเสนอ</strong></p>
+      <p class="ind">เป็นผู้มีอาชีพขายหรือรับจ้างงานดังกล่าว มีความสามารถตามกฎหมาย ไม่เป็นบุคคลล้มละลาย ไม่เป็นผู้ทิ้งงาน และไม่มีผลประโยชน์ร่วมกันตาม พ.ร.บ.การจัดซื้อจัดจ้างฯ พ.ศ. ๒๕๖๐</p>
+      <p><strong>๔. รายละเอียดคุณลักษณะเฉพาะหรือขอบเขตของงาน</strong></p>
+      ${overviewHtml}
+      ${itemSpecHtml || `<p class="ind">${proc.scope || 'ตามรายการและคุณลักษณะเฉพาะแนบท้าย จำนวน ' + toDocDigits(nItems) + ' รายการ'}</p>`}
+      <p><strong>๕. วงเงินงบประมาณ ราคากลาง และกำหนดส่งมอบ</strong></p>
+      <p class="ind">วงเงินงบประมาณ ${fmtMoney(budgetAmt)} บาท (${thaiBahtText(budgetAmt)}) จาก${fund} · ราคากลาง ${fmtMoney(refAmt)} บาท${priceDateTxt}${psDetail}</p>
+      <p class="ind">ยืนราคา ${toDocDigits(proc.quoteValidDays || 30)} วัน · ส่งมอบภายใน ${dur} วัน${proc.workDaysOnly ? 'ทำการ' : ''} · อัตราค่าปรับร้อยละ ${fineRate} ต่อวัน · ${toDocDigits(criteria)}</p>
+      ${drafterSigs}
+    `, 'sq');
+  }
+
+  const page2 = wrapSheet(org, `
+    <h2 class="doc">รายละเอียดแนบท้ายขอบเขตของงาน (TOR)</h2>
+    <p class="center">งานจัด${buyType}${cleanT} · ${org.agency}</p>
+    ${build7ColAttachTable(items, total)}
+    ${drafterSigs}
+  `);
+  return page1 + page2;
+}
+
+function downloadExcelCsv(headers, rows, filename) {
+  const esc = v => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [headers.map(esc).join(',')].concat(rows.map(r => r.map(esc).join(',')));
+  const blob = new Blob(['\ufeff', lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (filename || 'export') + '.csv';
+  a.click();
+}
+</script>

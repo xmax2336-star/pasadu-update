@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ระบบงานพัสดุโรงเรียน — วิชาเกิน Solution</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <!-- Admin Login Overlay -->
+  <div id="login-overlay" style="position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 55%,#065f46 100%);display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.35);width:100%;max-width:400px;padding:32px 28px 24px;text-align:center;">
+      <div id="login-logo-box" style="width:84px;height:84px;border-radius:20px;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;font-size:32px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;box-shadow:0 8px 20px rgba(5,150,105,.25);overflow:hidden;">🔐</div>
+      <h2 style="margin:0 0 4px;font-size:20px;color:#0f172a;">ระบบงานพัสดุโรงเรียน</h2>
+      <div id="login-school-name" style="font-size:13.5px;font-weight:600;color:#059669;margin-bottom:4px;">โรงเรียนโพนสูงพัฒนศึกษา</div>
+      <div style="font-size:12.5px;color:#64748b;margin-bottom:20px;">กรุณาเข้าสู่ระบบผู้ดูแลก่อนใช้งาน</div>
+      <form onsubmit="submitAdminLogin(event)" style="text-align:left;">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label">ชื่อผู้ใช้งาน</label>
+          <input id="login-user" class="form-control" value="admin" autocomplete="username" required>
+        </div>
+        <div class="form-group" style="margin-bottom:14px;">
+          <label class="form-label">รหัสผ่าน</label>
+          <input id="login-pass" type="password" class="form-control" placeholder="กรอกรหัสผ่าน" autocomplete="current-password" required>
+        </div>
+        <div id="login-err" style="display:none;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:12px;text-align:center;"></div>
+        <button id="login-btn" type="submit" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;font-weight:700;justify-content:center;">🔓 เข้าสู่ระบบ</button>
+      </form>
+      <div style="margin-top:18px;font-size:11.5px;color:#94a3b8;">พัฒนาโดยเพจวิชาเกิน Solution</div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge" id="sidebar-brand-logo">พ</div>
+        <div>
+          <div class="brand-title">ระบบงานพัสดุ</div>
+          <div class="brand-sub">ระบบบริหารงานพัสดุโรงเรียน</div>
+        </div>
+      </div>
+
+      <div class="nav-group-label">ภาพรวม</div>
+      <div class="nav-item active" data-route="dashboard" onclick="navigate('dashboard')">
+        <span class="nav-icon">🏠</span> หน้าหลัก
+      </div>
+      <div class="nav-item nav-parent" id="nav-parent-proc" onclick="toggleNavGroup('proc')">
+        <span class="nav-icon">🛒</span> จัดซื้อ-จัดจ้าง
+        <span class="nav-badge" id="badge-proc-all">0</span>
+        <span class="nav-caret">▸</span>
+      </div>
+      <div class="nav-sub-wrap" id="nav-sub-proc">
+        <div class="nav-item" data-route="procurement" onclick="navigate('procurement')">
+          <span class="nav-icon">🛒</span> จัดซื้อจัดจ้างทั่วไป
+          <span class="nav-badge" id="badge-proc">0</span>
+        </div>
+        <div class="nav-item" data-route="w804" onclick="navigate('w804')">
+          <span class="nav-icon">⚡</span> จัดซื้อ ว.804
+          <span class="nav-badge" id="badge-w804">0</span>
+        </div>
+        <div class="nav-item" data-route="w119" onclick="navigate('w119')">
+          <span class="nav-icon">🧾</span> ว.119 บริหารงาน
+          <span class="nav-badge" id="badge-w119">0</span>
+        </div>
+        <div class="nav-item" data-route="personhire" onclick="navigate('personhire')">
+          <span class="nav-icon">🧑‍💼</span> จ้างเหมาบริการ (ว 727)
+          <span class="nav-badge" id="badge-ph">0</span>
+        </div>
+        <div class="nav-item" data-route="books" onclick="navigate('books')">
+          <span class="nav-icon">📚</span> หนังสือเรียน (เรียนฟรี)
+          <span class="nav-badge" id="badge-books">0</span>
+        </div>
+      </div>
+
+      <div class="nav-item nav-parent" id="nav-parent-inv" onclick="toggleNavGroup('inv')">
+        <span class="nav-icon">📦</span> คลังวัสดุ &amp; ทรัพย์สิน
+        <span class="nav-badge" id="badge-inv-all">0</span>
+        <span class="nav-caret">▸</span>
+      </div>
+      <div class="nav-sub-wrap" id="nav-sub-inv">
+        <div class="nav-item" data-route="materials" onclick="navigate('materials')">
+          <span class="nav-icon">📦</span> บัญชีวัสดุ &amp; เบิกวัสดุ
+          <span class="nav-badge" id="badge-mat">0</span>
+        </div>
+        <div class="nav-item" data-route="assets" onclick="navigate('assets')">
+          <span class="nav-icon">🖥️</span> ทะเบียนครุภัณฑ์ &amp; อาคาร
+          <span class="nav-badge" id="badge-asset">0</span>
+        </div>
+        <div class="nav-item" data-route="borrows" onclick="navigate('borrows')">
+          <span class="nav-icon">🔄</span> ทะเบียนยืม-คืนครุภัณฑ์
+          <span class="nav-badge" id="badge-borrow">0</span>
+        </div>
+        <div class="nav-item" data-route="depreciation" onclick="navigate('depreciation')">
+          <span class="nav-icon">📉</span> ค่าเสื่อมราคา
+        </div>
+        <div class="nav-item" data-route="inspection" onclick="navigate('inspection')">
+          <span class="nav-icon">📋</span> ตรวจสอบพัสดุประจำปี
+        </div>
+      </div>
+
+      <div class="nav-item nav-parent" id="nav-parent-plan" onclick="toggleNavGroup('plan')">
+        <span class="nav-icon">🗂️</span> แผนงาน &amp; คลัง TOR
+        <span class="nav-badge" id="badge-plan-all">0</span>
+        <span class="nav-caret">▸</span>
+      </div>
+      <div class="nav-sub-wrap" id="nav-sub-plan">
+        <div class="nav-item" data-route="plans" onclick="navigate('plans')">
+          <span class="nav-icon">🗂️</span> แผนงานโครงการ
+        </div>
+        <div class="nav-item" data-route="torlib" onclick="navigate('torlib')">
+          <span class="nav-icon">📐</span> คลัง TOR
+          <span class="nav-badge" id="badge-tor">0</span>
+        </div>
+      </div>
+
+      <div class="nav-item nav-parent" id="nav-parent-cfg" onclick="toggleNavGroup('cfg')">
+        <span class="nav-icon">⚙️</span> การตั้งค่า
+        <span class="nav-caret" style="margin-left:auto;">▸</span>
+      </div>
+      <div class="nav-sub-wrap" id="nav-sub-cfg">
+        <div class="nav-item" data-route="staff" onclick="navigate('staff')">
+          <span class="nav-icon">👥</span> ข้อมูลบุคลากร
+          <span class="nav-badge" id="badge-staff">0</span>
+        </div>
+        <div class="nav-item" data-route="settings" onclick="navigate('settings')">
+          <span class="nav-icon">⚙️</span> ตั้งค่าระบบ &amp; การพิมพ์
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn btn-sm" onclick="document.getElementById('sidebar').classList.toggle('open')" title="เปิด/ปิดเมนู">☰</button>
+          <span class="school-pill" id="header-school">🏫 กำลังโหลด...</span>
+        </div>
+        <div class="topbar-right">
+          <label style="font-size:12.5px;color:#64748b;font-weight:600;">ปีงบประมาณ</label>
+          <select class="form-control" id="fy-select" style="width:95px;padding:5px 8px;" onchange="changeFiscalYear(this.value)">
+            <option value="2570">2570</option>
+            <option value="2569">2569</option>
+            <option value="2568">2568</option>
+          </select>
+          <button class="btn btn-sm" onclick="refreshAllData(true)" title="ซิงก์ข้อมูลล่าสุดจาก Google Sheets">🔄 ซิงก์</button>
+          <button class="btn btn-sm" id="btn-sys-update" onclick="openSystemUpdateModal()" title="ตรวจสอบและอัปเดตเวอร์ชันระบบ">⬆️ อัปเดต</button>
+          <button class="btn btn-sm" onclick="logoutAdmin()" title="ออกจากระบบ" style="color:#dc2626;">🚪 ออก</button>
+        </div>
+      </header>
+
+      <main class="content" id="app-content">
+        <div class="card" style="text-align:center;padding:48px;">
+          <div style="font-size:28px;margin-bottom:8px;">⏳</div>
+          <div style="font-weight:600;">กำลังเชื่อมต่อฐานข้อมูล Google Sheets...</div>
+        </div>
+      </main>
+      <footer class="app-footer">พัฒนาโดยเพจวิชาเกิน Solution <span id="footer-app-ver" style="color:#94a3b8;font-size:11.5px;"></span></footer>
+    </div>
+  </div>
+
+  <!-- Generic Form / View Modal -->
+  <div class="modal-backdrop" id="main-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 style="margin:0;font-size:16px;" id="main-modal-title">ฟอร์ม</h3>
+        <button class="btn btn-sm" onclick="closeModal('main-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="main-modal-body"></div>
+      <div class="modal-foot" id="main-modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Document Print / Export Modal -->
+  <div class="modal-backdrop" id="doc-modal">
+    <div class="modal-box" style="max-width:780px;">
+      <div class="modal-head">
+        <div>
+          <h3 style="margin:0;font-size:16px;" id="doc-modal-title">🖨️ เลือกเอกสารที่จะพิมพ์</h3>
+          <div style="font-size:12px;color:#64748b;" id="doc-modal-sub"></div>
+        </div>
+        <button class="btn btn-sm" onclick="closeModal('doc-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="doc-modal-body"></div>
+      <div class="modal-foot" id="doc-modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Per-Document / Org-Wide Custom Text Editor Modal -->
+  <div class="modal-backdrop" id="edit-doc-modal">
+    <div class="modal-box" style="max-width:860px;">
+      <div class="modal-head">
+        <h3 style="margin:0;font-size:15px;" id="edit-doc-title">✏️ แก้ไขข้อความเอกสาร</h3>
+        <button class="btn btn-sm" onclick="closeModal('edit-doc-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="edit-doc-body"></div>
+      <div class="modal-foot" id="edit-doc-foot"></div>
+    </div>
+  </div>
+
+  <!-- Stacked TOR Library / Topic Picker / Spec Editor Popup -->
+  <div class="modal-backdrop" id="tor-modal" style="z-index:120;">
+    <div class="modal-box" style="max-width:860px;">
+      <div class="modal-head">
+        <h3 style="margin:0;font-size:15.5px;" id="tor-modal-title">📚 คลัง TOR</h3>
+        <button class="btn btn-sm" onclick="closeModal('tor-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="tor-modal-body"></div>
+      <div class="modal-foot" id="tor-modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Printable A4 Container -->
+  <div class="print-only-container" id="print-area"></div>
+
+  <?!= include('DocTemplates'); ?>
+  <?!= include('AppCore'); ?>
+</body>
+</html>
