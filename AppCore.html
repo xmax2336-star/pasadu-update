@@ -5877,8 +5877,23 @@ async function doApplySystemUpdate() {
     const res = await callServer('applySystemUpdate');
     if (res && res.ok) {
       if (res.mode === 'remote') {
-        showToast(`✅ อัปเดตเป็น v${res.version} สำเร็จ (${res.filesUpdated} ไฟล์ + อัปเดตชีตแล้ว) กำลังรีโหลดหน้าเว็บ...`);
-        setTimeout(() => { window.location.reload(); }, 1200);
+        const appUrl = (APP_DATA && APP_DATA.webAppUrl) || '';
+        const box = document.getElementById('sys-upd-body');
+        if (box) {
+          box.innerHTML = `
+            <div style="text-align:center;padding:18px 12px;">
+              <div style="font-size:38px;margin-bottom:8px;">🎉</div>
+              <h3 style="margin:0 0 6px;color:#059669;">อัปเดตเป็น v${res.version} สำเร็จแล้ว!</h3>
+              <p style="font-size:13px;color:#475569;margin:0 0 16px;">ดาวน์โหลดหน้าเว็บล่าสุด ${res.filesUpdated} ไฟล์ + อัปเดตโครงสร้างชีตเรียบร้อยแล้ว<br>กรุณากดปุ่มด้านล่าง (หรือกด F5) เพื่อเริ่มใช้งานเวอร์ชันใหม่</p>
+              ${appUrl ? `<a href="${appUrl}" target="_top" class="btn btn-primary" style="display:inline-flex;padding:10px 20px;font-size:14px;text-decoration:none;">🔄 เปิดใช้งาน v${res.version} ทันที</a>` : `<button type="button" class="btn btn-primary" onclick="closeModal('main-modal');refreshAllData(true)">✅ ปิดและซิงก์ข้อมูล</button>`}
+            </div>
+          `;
+        }
+        const vEl = document.getElementById('footer-app-ver');
+        if (vEl) vEl.textContent = '· v' + res.version;
+        const btn = document.getElementById('btn-sys-update');
+        if (btn) { btn.classList.remove('btn-primary'); btn.textContent = '⬆️ อัปเดต'; }
+        showToast(`✅ อัปเดตเป็น v${res.version} สำเร็จ (${res.filesUpdated} ไฟล์ + อัปเดตชีตแล้ว)`);
       } else {
         showToast(`✅ อัปเดตโครงสร้างชีตและล้างแคชเรียบร้อยแล้ว (v${res.version})`);
         closeModal('main-modal');
