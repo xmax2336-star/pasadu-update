@@ -4251,7 +4251,10 @@ function renderSettings() {
           <div style="border-top:1px solid #e2e8f0;padding-top:14px;">
             <div style="font-weight:700;margin-bottom:6px;">🏫 สถานะการล็อกชื่อโรงเรียน</div>
             <div style="font-size:13px;color:#334155;margin-bottom:10px;">ชื่อปัจจุบัน: <strong>${s.agencyName || '-'}</strong> <span class="badge badge-amber">🔒 ล็อกไว้</span></div>
-            <button class="btn btn-sm" onclick="openUnlockAgencyModal()">🔓 ปลดล็อกเพื่อแก้ไขชื่อโรงเรียน</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm" onclick="openUnlockAgencyModal()">🔓 ปลดล็อก / ใส่ License Key เปลี่ยนชื่อโรงเรียน</button>
+              <button class="btn btn-blue btn-sm" onclick="openLicenseKeyGenModal()">🔑 ออก License Key ให้ลูกค้า (สำหรับผู้พัฒนา)</button>
+            </div>
           </div>
         </div>
       </div>
@@ -5747,13 +5750,52 @@ async function doResetAdminPass() {
 
 function openUnlockAgencyModal() {
   const curName = (APP_DATA.settings && APP_DATA.settings.agencyName) || '';
-  openModal('main-modal', '🔓 ปลดล็อกแก้ไขชื่อโรงเรียน', `
+  openModal('main-modal', '🔓 ปลดล็อกแก้ไขชื่อโรงเรียน (License Key)', `
     <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#92400e;margin-bottom:12px;">
-      🔒 ชื่อโรงเรียนถูกล็อกไว้ที่ระดับระบบ หากต้องการแก้ไขจำเป็นต้องใส่รหัสปลดล็อกที่ถูกต้อง
+      🔒 ชื่อโรงเรียนถูกล็อกไว้ที่ระดับระบบ หากต้องการเปลี่ยนชื่อโรงเรียน กรุณากรอก<strong>ชื่อโรงเรียนให้ตรงเป๊ะ</strong>พร้อม <strong>License Key</strong> ที่ได้รับจาก <strong>เพจวิชาเกิน Solution</strong> (เช่น <code>WK-XXXX-XXXX-XXXX</code>)
     </div>
-    <div class="form-group"><label class="form-label">ชื่อโรงเรียนใหม่ *</label><input id="ul-agency-name" class="form-control" value="${curName}"></div>
-    <div class="form-group"><label class="form-label">รหัสปลดล็อก *</label><input id="ul-agency-code" type="password" class="form-control" placeholder="กรอกรหัสปลดล็อก"></div>
+    <div class="form-group"><label class="form-label">ชื่อโรงเรียนใหม่ *</label><input id="ul-agency-name" class="form-control" value="${curName}" placeholder="เช่น โรงเรียนบ้านสุขใจ"></div>
+    <div class="form-group"><label class="form-label">License Key หรือ รหัสปลดล็อก *</label><input id="ul-agency-code" type="text" class="form-control" placeholder="WK-XXXX-XXXX-XXXX"></div>
   `, `<button class="btn" onclick="closeModal('main-modal')">ยกเลิก</button><button class="btn btn-primary" onclick="submitUnlockAgencyName()">🔓 ยืนยันปลดล็อกและบันทึก</button>`);
+}
+
+function openLicenseKeyGenModal() {
+  openModal('main-modal', '🔑 ออก License Key เฉพาะชื่อโรงเรียน (สำหรับผู้พัฒนา)', `
+    <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#1e3a8a;margin-bottom:12px;">
+      💡 รหัส License Key ที่สร้างจะใช้ปลดล็อกได้<strong>เฉพาะชื่อโรงเรียนที่ระบุเท่านั้น</strong> ไม่สามารถนำไปใช้กับชื่อโรงเรียนอื่นได้ (ปลอดภัยกว่าการบอกรหัสหลัก)
+    </div>
+    <div class="form-group"><label class="form-label">ชื่อโรงเรียนของลูกค้า (ต้องสะกดตรงกับที่ลูกค้าจะกรอก) *</label><input id="lk-school-name" class="form-control" placeholder="เช่น โรงเรียนบ้านสุขใจ"></div>
+    <div class="form-group"><label class="form-label">รหัสผู้พัฒนา *</label><input id="lk-dev-code" type="password" class="form-control" placeholder="กรอกรหัสผู้พัฒนา"></div>
+    <div id="lk-result-box" style="display:none;margin-top:12px;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7;"></div>
+  `, `<button class="btn" onclick="closeModal('main-modal')">ปิด</button><button class="btn btn-primary" onclick="submitGenerateLicenseKey()">🔑 สร้าง License Key</button>`);
+}
+
+async function submitGenerateLicenseKey() {
+  if (IS_BUSY) return;
+  const schoolName = ((document.getElementById('lk-school-name') || {}).value || '').trim();
+  const devCode = ((document.getElementById('lk-dev-code') || {}).value || '').trim();
+  if (!schoolName || !devCode) return showToast('กรุณากรอกชื่อโรงเรียนลูกค้าและรหัสผู้พัฒนา');
+  IS_BUSY = true;
+  showToast('⏳ กำลังสร้าง License Key...');
+  try {
+    const res = await callServer('generateSchoolLicenseKey', schoolName, devCode);
+    if (res && res.ok) {
+      const box = document.getElementById('lk-result-box');
+      if (box) {
+        box.style.display = 'block';
+        box.innerHTML = `
+          <div style="font-size:12px;color:#047857;font-weight:700;margin-bottom:4px;">✅ License Key สำหรับ: ${res.schoolName}</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <code style="font-size:18px;font-weight:800;color:#0f172a;background:#fff;padding:6px 12px;border-radius:8px;border:1px solid #a7f3d0;letter-spacing:1px;">${res.licenseKey}</code>
+            <button type="button" class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText('ชื่อโรงเรียน: ${res.schoolName}\\nLicense Key: ${res.licenseKey}');showToast('คัดลอก License Key แล้ว!')">📋 คัดลอกส่งลูกค้า</button>
+          </div>
+        `;
+      }
+      showToast('✅ สร้าง License Key เรียบร้อยแล้ว');
+    } else {
+      showToast('❌ ' + ((res && res.error) || 'สร้างรหัสไม่สำเร็จ'));
+    }
+  } finally { IS_BUSY = false; }
 }
 
 async function submitUnlockAgencyName() {
